@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lenscomp"
+version = "1.0.0"
+description = "Fisher-information retention of strong-lensing substructure under lossy image compression"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0", "scipy>=1.11", "matplotlib>=3.8", "pillow>=10.0"]
+
+[project.optional-dependencies]
+learned = ["jax[cpu]>=0.4.30", "optax>=0.2"]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["lenscomp*"]
