@@ -17,7 +17,7 @@ J2K_RATES = (0.1, 0.2, 0.35, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
 LAMBDAS = (0.5, 2.0, 8.0)
 LEARNED_CONFIGS = ("euclid_bright", "euclid_faint")  # learned codecs trained on Euclid-like images only
 SHORTCUT_RATES = (3.0, 2.0, 1.5, 1.0, 0.75, 0.5, 0.35, 0.2, 0.1)
-SIGNAL_WEIGHT = 50.0  # mu of the signal-preserving loss (NC-signal), see codecs/learned.py
+SIGNAL_WEIGHT = 7.0  # mu of the signal-preserving loss (NC-signal): MSE / signal distortion of the base model on training crops (6.6)
 POP_CODECS = (("quantize", 1.0), ("quantize", 0.5), ("jpeg2000", 0.35), ("jpeg2000", 0.5), ("jpeg2000", 1.0),
               ("jpeg2000", 2.0), ("learned-sub", 2.0), ("learned-signal", 2.0))
 
