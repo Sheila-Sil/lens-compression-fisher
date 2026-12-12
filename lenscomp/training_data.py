@@ -45,7 +45,7 @@ def random_subhalos(p: LensParams, rng: np.random.Generator):
     return tuple(out)
 
 
-def make_training_set(n: int = 12000, seed: int = 1, inst: Instrument | None = None):
+def make_training_set(n: int = 12000, seed: int = 0, inst: Instrument | None = None):
     """Return (smooth, sub) arrays of shape (n, 64, 64), noisy, in sigma units."""
     inst = inst or CONFIGS["euclid_bright"]
     rng = np.random.default_rng(seed)

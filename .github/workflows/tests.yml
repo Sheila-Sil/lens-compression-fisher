@@ -1,0 +1,20 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pip install -e ".[learned,test]"
+      - name: Check Pillow has OpenJPEG
+        run: python -c "from PIL import features; assert features.check('jpg_2000')"
+      - name: Run tests
+        run: pytest -q

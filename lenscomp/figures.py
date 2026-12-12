@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from .analysis import curve  # noqa: E402
 
-# Reference categorical slots 1-3 (validated all-pairs), plus recessive inks.
+# Series colours (one per codec family; NC-smooth is drawn with open markers) and greys.
 COLORS = {"jpeg2000": "#257de0", "quantize": "#f47230", "learned-sub": "#00b894", "learned-smooth": "#00b894"}
 LABELS = {"jpeg2000": "JPEG-2000", "quantize": "Quantize + Rice",
           "learned-sub": "Learned, NC-sub", "learned-smooth": "Learned, NC-smooth"}

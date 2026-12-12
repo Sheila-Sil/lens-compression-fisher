@@ -65,3 +65,64 @@ def test_jpeg2000_hits_target_rate(setup):
     x = setup.mu0 + noise_draws(64, 64, seed=6)
     _, bpp = run_codec(JPEG2000(1.0), x)
     assert bpp == pytest.approx(1.0, rel=0.05)
+
+
+def _rice_bits_reference(ints):
+    """Straightforward per-block Rice cost, written independently of rice_bits."""
+    total = 0
+    for row in ints:
+        total += 32
+        m = [2 * int(v) if v >= 0 else -2 * int(v) - 1 for v in np.diff(row)]
+        for i in range(0, len(m), 32):
+            blk = m[i:i + 32]
+            if max(blk) == 0:
+                total += 5
+                continue
+            best = min(sum((v >> k) + 1 + k for v in blk) for k in range(26))
+            total += 5 + min(best, 32 * len(blk))
+    return total
+
+
+@pytest.mark.parametrize("shape,scale", [((3, 100), 3), ((5, 33), 1), ((2, 1), 2), ((4, 64), 1000), ((7, 97), 0.3)])
+def test_rice_bits_match_reference(shape, scale):
+    x = np.round(np.random.default_rng(3).standard_normal(shape) * scale).astype(np.int64)
+    assert rice_bits(x) == _rice_bits_reference(x)
+
+
+def test_to_mosaics_rejects_partial_mosaic():
+    with pytest.raises(ValueError):
+        to_mosaics(np.zeros((65, 8, 8)))
+
+
+def test_min_mass_inverts_and_does_not_extrapolate():
+    from lenscomp.analysis import min_mass
+
+    mass = np.geomspace(1e8, 1e10, 50)
+    snr = 5.0 * (mass / 1e9) ** 0.75
+    assert min_mass(mass, snr, 1.0) == pytest.approx(1e9, rel=1e-6)
+    # halving the Fisher information raises the floor by 2^(1/(2*0.75))
+    assert min_mass(mass, snr, 0.5) == pytest.approx(1e9 * 2 ** (1 / 1.5), rel=1e-6)
+    assert np.isnan(min_mass(mass, snr, 1e-4))  # floor above the grid
+    assert np.isnan(min_mass(mass, snr * 1e3, 1.0))  # floor below the grid
+
+
+def test_retention_at_rate_does_not_extrapolate():
+    from lenscomp.analysis import retention_at_rate
+
+    bpp, rf = np.array([0.5, 1.0, 2.0]), np.array([0.4, 0.6, 0.8])
+    assert retention_at_rate(bpp, rf, np.sqrt(2.0)) == pytest.approx(0.7)
+    assert retention_at_rate(bpp, rf, 2.05) == pytest.approx(0.8)
+    assert np.isnan(retention_at_rate(bpp, rf, 3.0))
+    assert np.isnan(retention_at_rate(bpp, rf, 0.3))
+
+
+def test_learned_weights_roundtrip(tmp_path):
+    learned = pytest.importorskip("lenscomp.codecs.learned")
+    p = learned.init_params(seed=4)
+    path = tmp_path / "w.npz"
+    learned.save_params(p, path)
+    q = learned.load_params(path)
+    import jax
+
+    for a, b in zip(jax.tree_util.tree_leaves(p), jax.tree_util.tree_leaves(q)):
+        assert np.array_equal(np.asarray(a), np.asarray(b))
