@@ -14,7 +14,7 @@ from .lens import CONFIGS
 
 Q_VALUES = (0.25, 0.5, 1, 2, 4, 8)
 J2K_RATES = (0.1, 0.2, 0.35, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
-LAMBDAS = (0.5, 2.0, 8.0)
+LAMBDAS = (0.5, 2.0, 8.0, 32.0)
 LEARNED_CONFIGS = ("euclid_bright", "euclid_faint")  # learned codecs trained on Euclid-like images only
 SHORTCUT_RATES = (3.0, 2.0, 1.5, 1.0, 0.75, 0.5, 0.35, 0.2, 0.1)
 SIGNAL_WEIGHT = 7.0  # mu of the signal-preserving loss (NC-signal): MSE / signal distortion of the base model on training crops (6.6)
@@ -149,6 +149,8 @@ def cmd_analyse(a):
         "table_mass_dependence.md": "Mass dependence of R_F for every codec setting\n\n"
                                     + A.mass_dependence_table(res, configs),
         "table3_sky_noise_rates.md": "Table 3. Rates for sky-noise pixels\n\n" + A.table3(),
+        "table_learned_equal_rate.md": "R_F at b = 0.02″ interpolated to common bit rates\n\n"
+                                       + A.equal_rate_table(res, configs),
         "summary_learned.md": "Learned codecs: R_F per configuration and subhalo strength\n\n"
                               + A.learned_summary(res, configs),
     }

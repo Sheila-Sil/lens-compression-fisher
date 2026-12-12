@@ -267,6 +267,23 @@ def learned_summary(results, configs, lo=0.6, hi=1.5,
     return "\n".join(lines)
 
 
+def equal_rate_table(results, configs, rates=(0.75, 1.0, 1.25, 1.5, 2.0), b=0.02,
+                     families=("learned-sub", "learned-smooth", "learned-signal", "jpeg2000", "quantize")):
+    """R_F at b for each codec family, interpolated to common bit rates (— outside a
+    family's measured range). This is the fair comparison for the NC-signal loss."""
+    lines = ["| Config | Rate (bpp) | " + " | ".join(FAMILY_NAMES[f] for f in families) + " |",
+             "|" + "---|" * (2 + len(families))]
+    for c in configs:
+        for rate in rates:
+            cells = []
+            for fam in families:
+                bpp, rf, *_ = curve(results, c, fam, b)
+                v = retention_at_rate(bpp, rf, rate) if len(bpp) else np.nan
+                cells.append("—" if not np.isfinite(v) else f"{v:.3f}")
+            lines.append(f"| {c} | {rate:g} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
 # --------------------------------------------------------------------------- #
 # Markdown tables
 # --------------------------------------------------------------------------- #
