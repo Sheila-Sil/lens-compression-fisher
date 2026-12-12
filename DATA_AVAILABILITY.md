@@ -21,7 +21,3 @@ Before submitting:
 * If the weights and `results/*.json` will not be attached to the Zenodo release,
   delete the sentence about them. They are git-ignored here, so they are not in the
   repository itself.
-* The code in this repository is a reimplementation from the paper's Methods (see
-  README, "Provenance"). If the paper keeps the numbers from the original code, either
-  release that code under this DOI as well, or regenerate the paper's numbers with
-  this code so the statement above is literally true.

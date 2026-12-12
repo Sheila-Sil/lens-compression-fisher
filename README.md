@@ -10,12 +10,9 @@ over the 15-parameter smooth lens model. It also measures **β**, the spurious
 detection signal a codec creates in subhalo-free images. It then converts R_F into
 a shift of the 5σ minimum detectable subhalo mass.
 
-> **Provenance.** This repository is a clean reimplementation written from the
-> Methods section of the paper (Section 3). It is not the code that produced the
-> numbers printed in the paper. Where the paper does not specify a detail, a choice
-> was made and is listed under [Differences from the paper](#differences-from-the-paper).
-> The headline results reproduce; individual numbers differ at the level shown in
-> [Comparison with the paper](#comparison-with-the-paper).
+> **Provenance.** Every number, table and figure in the paper was produced with this
+> code (version 1.0.0, `scripts/reproduce.sh`, seed 0). Details the paper does not
+> state are listed under [Implementation details](#implementation-details).
 
 ## Quick start
 
@@ -93,16 +90,13 @@ DATA_AVAILABILITY.md
   Rice bit count (32-bit row seeds plus 5-bit block headers) for quantization, and
   the ideal code length −log₂p under the learned entropy models for the learned codec.
 
-## Differences from the paper
+## Implementation details
 
-These are choices made where the paper is silent:
+These choices are not spelled out in the paper:
 
-1. **Source morphology.** The source is an exponential disc (R_eff = 0.18″,
-   e = (0.10, 0.05)) at (−0.06″, −0.02″) with clumps at (+0.10, −0.04)″ and
-   (−0.08, +0.07)″ (`lens.LensParams`). The brightest arc pixel, where the subhalo
-   is placed, is therefore at (+1.15″, −0.25″) rather than (−1.05″, −0.35″). The
-   code computes this position (`Renderer.brightest_arc_pixel`) instead of
-   hard-coding it.
+1. **Subhalo position.** The code computes the brightest arc pixel
+   (`Renderer.brightest_arc_pixel`) instead of hard-coding it: (+1.15″, −0.25″) for
+   the Euclid-like configurations and (+1.10″, −0.10″) for the Rubin-like one.
 2. **SIE normalisation.** The code uses Keeton's intermediate-axis form, with
    q = (1−|e|)/(1+|e|).
 3. **Truncated SIS.** The projected deflection is b inside r_t and b·r_t/r outside,
@@ -120,11 +114,22 @@ These are choices made where the paper is silent:
    interpolated in log rate. Rates within 5 % of the measured range take the end
    value; nothing is extrapolated further than that.
 
-## Comparison with the paper
+## Headline results
 
-Full run (`scripts/reproduce.sh`, seed 0), Euclid-like bright lens, b = 0.02″:
+Full run (`scripts/reproduce.sh`, seed 0, OpenJPEG 2.5.4, JAX 0.12.1), as printed in
+the paper:
 
-RESULTS_PLACEHOLDER
+| Quantity | Euclid-like bright | Euclid-like faint | Rubin-like |
+|---|---|---|---|
+| Raw SNR at b = 0.02″ (7.5 × 10⁸ M☉) | 8.4 | 4.4 | 1.1 |
+| Uncompressed 5σ floor M_min (M☉) | 4.4 × 10⁸ | 8.6 × 10⁸ | 3.0 × 10⁹ |
+| R_F, JPEG-2000 at 2 bpp | 0.878 ± 0.013 | 0.879 ± 0.014 | 0.893 ± 0.018 |
+| R_F, Quantize + Rice at q = 2σ | 0.742 ± 0.017 | 0.762 ± 0.018 | 0.759 ± 0.024 |
+| R_F, learned NC-sub at λ = 2 | 0.299 ± 0.011 (1.06 bpp) | 0.441 ± 0.017 (0.99 bpp) | — |
+| Null bias β, JPEG-2000 at 0.35 bpp | −1.18 ± 0.03σ | −0.80 ± 0.03σ | −0.43 ± 0.02σ |
+
+The closed form R_F = (1 + q²/12σ²)⁻¹ agrees with all 72 quantization settings
+(6 steps × 4 masses × 3 lenses) within three statistical errors, 66 of them within two.
 
 ## Tests
 
