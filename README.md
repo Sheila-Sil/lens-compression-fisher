@@ -155,6 +155,24 @@ the paper:
 | R_F, Quantize + Rice at q = 2σ | 0.742 ± 0.017 | 0.762 ± 0.018 | 0.759 ± 0.024 |
 | R_F, learned NC-sub at λ = 2 | 0.299 ± 0.011 (1.06 bpp) | 0.441 ± 0.017 (0.99 bpp) | — |
 | Null bias β, JPEG-2000 at 0.35 bpp | −1.18 ± 0.03σ | −0.80 ± 0.03σ | −0.43 ± 0.02σ |
+| R_F, learned NC-signal at λ = 2 | 0.474 ± 0.015 (1.58 bpp) | 0.631 ± 0.018 (1.46 bpp) | — |
+| R_F at 1.5 bpp (interpolated): NC-sub / NC-signal | 0.385 / 0.449 | 0.597 / 0.642 | — |
+
+The MSE-trained codecs saturate: λ = 8 → 32 moves NC-sub from 1.47 to 1.64 bpp and
+R_F(0.02″) from 0.382 to 0.396 on the bright lens. NC-signal reaches 0.588 at
+2.32 bpp (and 0.65 at 2.7 bpp in a μ = 50 sensitivity run not in the pipeline). At
+equal rate it gains 0.04–0.06 at 1.5 bpp and nothing at ≤ 1.25 bpp, and stays well
+below JPEG-2000 everywhere (`tables/table_learned_equal_rate.md`).
+
+**Lens population** (50 random Euclid-like lenses, `tables/table4_population.md`):
+dithered quantization follows the closed form for every lens (median R_F 0.925 at
+q = σ, predicted 0.923; β consistent with zero, χ²/dof ≈ 1). The JPEG-2000 and
+learned-codec null bias varies from lens to lens far beyond its errors (χ²/dof
+40–170 at ≤ 1 bpp; intrinsic scatter 0.68σ at 0.35 bpp, 0.20σ at 1 bpp) but has
+both signs, with population mean consistent with zero (+0.12σ at 0.35 bpp) for
+random subhalo positions. Summed over lenses, the fraction of detectable subhaloes
+kept (dn/dM ∝ M⁻¹·⁹) is 96 % for q = σ, 86 % for q = 2σ, 94 % for JPEG-2000 at
+2 bpp, 79 % at 0.5 bpp, 57 % for NC-sub at λ = 2 and 74 % for NC-signal at λ = 2.
 
 The closed form R_F = (1 + q²/12σ²)⁻¹ agrees with all 72 quantization settings
 (6 steps × 4 masses × 3 lenses) within three statistical errors, 66 of them within two.
