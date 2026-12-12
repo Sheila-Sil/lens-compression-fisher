@@ -7,3 +7,5 @@ __pycache__/
 /tables/
 .pytest_cache/
 /quick/
+/results_population/
+/dist/

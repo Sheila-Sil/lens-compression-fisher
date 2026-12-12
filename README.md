@@ -20,7 +20,7 @@ a shift of the 5σ minimum detectable subhalo mass.
 conda env create -f environment.yml
 conda activate lenscomp
 QUICK=1 scripts/reproduce.sh    # smoke test in a few minutes, writes to quick/
-scripts/reproduce.sh            # full run, ~1.5 h on a 4-core CPU
+scripts/reproduce.sh            # full run, ~3.5 h on a 4-core CPU
 ```
 
 Without conda: `pip install -e ".[learned,test]"`. Pillow must be built with
@@ -30,11 +30,14 @@ OpenJPEG; check with `python -c "from PIL import features; print(features.check(
 
 | Step | Command | Output | Time (4 CPU cores) |
 |---|---|---|---|
-| 1. Render 12,000 training stamps; train the base model (15,000 steps) and fine-tune NC-sub and NC-smooth at λ ∈ {0.5, 2, 8} (3,000 steps each) | `python -m lenscomp train` | `data/training_n12000_seed0.npz`, `data/models/*.npz` | ~65 min |
-| 2. Compress 2,048 paired noise realisations at b ∈ {0, 0.01, 0.02, 0.04, 0.08}″ for every codec setting and lens configuration; 300 bootstrap resamples | `python -m lenscomp sweep` | `results/<config>/<codec>.json` | ~15 min |
-| 3. Detection floor and tables | `python -m lenscomp analyse` | `tables/*.md` | <1 min |
-| 4. Figures | `python -m lenscomp figures` | `figures/*.png` | <1 min |
-| 5. Unit tests | `pytest tests` | — | seconds |
+| 1. Render 12,000 training stamps; train the base model (15,000 steps); fine-tune NC-sub and NC-smooth at λ ∈ {0.5, 2, 8, 32} (3,000 steps each) and NC-signal at the same λ with the signal-preserving loss | `python -m lenscomp train` | `data/training_n12000_seed0.npz`, `data/models/*.npz` | ~2 h |
+| 2. Compress 2,048 paired noise realisations at b ∈ {0, 0.01, 0.02, 0.04, 0.08}″ for every codec setting and lens configuration; 300 bootstrap resamples | `python -m lenscomp sweep` | `results/<config>/<codec>.json` | ~20 min |
+| 3. Repeat the Quantize + Rice sweep with 8 independent noise and dither seeds (Table 1 check) | `python -m lenscomp check-quantize` | `results/quantize_seeds/` | ~25 min |
+| 4. Detection floor, tables and checks | `python -m lenscomp analyse` | `tables/*.md` | ~1 min |
+| 5. Lens population: 50 random lenses and subhalo positions, 8 codec settings | `python -m lenscomp population` | `results_population/lens*.json` | ~25 min |
+| 6. Population summary (Table 4) | `python -m lenscomp population-summary` | `tables/table4_population.md` | seconds |
+| 7. Figures | `python -m lenscomp figures` | `figures/*.png` | <1 min |
+| 8. Unit tests | `pytest tests` | — | ~1 min |
 
 Every step can be rerun on its own, and `train` skips any model that already exists.
 Every random draw is seeded (`--seed`, default 0), so reruns on the same software
@@ -55,10 +58,12 @@ lenscomp/
     learned.py      JAX mean–scale hyperprior; training loop; codec wrapper    (§3.3)
   training_data.py  randomised training lenses, with and without subhaloes      (§3.3)
   experiment.py     R_F, β and bootstrap errors for one codec setting           (§3.4)
-  analysis.py       M_min, Tables 0–3                                           (§4.5, §5.2)
+  analysis.py       mass-resolved M_min, Tables 0–3 and their checks            (§4.5, §5.2)
+  population.py     random lenses and subhalo positions; Table 4
   figures.py        Figures 1–4
   __main__.py       command-line interface
 scripts/reproduce.sh
+scripts/package_release.sh   bundle weights, results, tables and figures for Zenodo
 tests/test_pipeline.py
 environment.yml, pyproject.toml
 DATA_AVAILABILITY.md
@@ -70,12 +75,18 @@ DATA_AVAILABILITY.md
 |---|---|---|
 | Raw-SNR table (§3.1) | `analysis.snr_table` | `tables/table0_snr.md` |
 | Table 1: closed form vs measured | `analysis.table1` | `tables/table1_quantize.md` |
-| Table 2: 5σ detection floor | `analysis.floor_table`, `table2` | `tables/table2_detection_floor.md` |
+| Table 1 check: pulls, independent seeds | `analysis.table1_check` | `tables/table1_check_systematic.md` |
+| Table 2: 5σ detection floor (mass-resolved R_F) | `analysis.floor_table`, `table2` | `tables/table2_detection_floor.md` |
+| Table 2 check: mass-averaged shortcut vs R_F(M) | `analysis.shortcut_check` | `tables/table2_check_shortcut.md` |
+| Mass dependence of R_F, every setting | `analysis.mass_dependence_table` | `tables/table_mass_dependence.md` |
+| Learned codecs at equal rate (NC-sub, NC-smooth, NC-signal) | `analysis.equal_rate_table` | `tables/table_learned_equal_rate.md` |
+| Learned-codec R_F per lens and mass (abstract numbers) | `analysis.learned_summary` | `tables/summary_learned.md` |
+| Table 4: lens population | `population.population_tables` | `tables/table4_population.md` |
 | Table 3: sky-noise rates | `analysis.table3` | `tables/table3_sky_noise_rates.md` |
 | Figure 1: science rate–distortion | `figures.fig1` | `figures/fig1_rate_distortion.png` |
 | Figure 2: pixel MSE vs R_F | `figures.fig2` | `figures/fig2_pixel_vs_science.png` |
-| Figure 3: null bias β | `figures.fig3` | `figures/fig3_null_bias.png` |
-| Figure 4: example images | `figures.fig4` | `figures/fig4_images.png` |
+| Figure 3: example images | `figures.fig3` | `figures/fig3_images.png` |
+| Figure 4: null bias β | `figures.fig4` | `figures/fig4_null_bias.png` |
 
 ## Conventions
 
@@ -110,9 +121,26 @@ These choices are not spelled out in the paper:
    cosine decay ends at 1 % of the peak rate. The paper does not give these.
 6. **Rice coding** is implemented as an exact bit count, not a bitstream writer.
    This gives the same rates.
-7. **Detection floor.** R_F is averaged over the four subhalo strengths and
-   interpolated in log rate. Rates within 5 % of the measured range take the end
-   value; nothing is extrapolated further than that.
+7. **Detection floor.** For each codec setting, R_F at each of the four subhalo
+   strengths is interpolated in log rate (rates within 5 % of the measured range take
+   the end value; nothing is extrapolated further). R_F(M) is then interpolated
+   linearly in (log M, log R_F) between the measured masses and held at the end
+   values outside them, and sqrt(R_F(M)) · SNR_raw(M) = 5 is solved on a fine mass
+   grid. Version 1.0.0 of the paper draft used one mass-averaged R_F; the two agree
+   within 0.02 dex at 0.35–3 bpp but differ by up to 0.11 dex at 0.1–0.2 bpp
+   (`tables/table2_check_shortcut.md`).
+8. **NC-signal loss.** Each training macro model is rendered with and without
+   subhaloes on the same noise, so x_sub − x_smooth is the noise-free subhalo signal
+   s. NC-signal is fine-tuned from the same base model, on the same images, steps
+   and schedule as NC-sub, with distortion MSE + μ·mean(((D(x_sub) − D(x_smooth)) − s)²).
+   μ = 7 was fixed before any test-lens evaluation, as the ratio of pixel MSE to
+   signal distortion of the base model on training crops (6.6).
+9. **Lens population.** Macro model, source, lens light and clumps are drawn from the
+   training-set priors, with arc peak U(15, 60)σ and lens peak U(15, 120)σ; the
+   subhalo goes on a random arc pixel brighter than 30 % of the arc peak (not the
+   brightest pixel). Euclid-like instrument, 512 noise realisations and 100
+   bootstrap resamples per lens, b ∈ {0.01, 0.02, 0.04}″. R_F and β statistics use
+   lenses with raw SNR ≥ 2 at b = 0.02″.
 
 ## Headline results
 
@@ -127,9 +155,31 @@ the paper:
 | R_F, Quantize + Rice at q = 2σ | 0.742 ± 0.017 | 0.762 ± 0.018 | 0.759 ± 0.024 |
 | R_F, learned NC-sub at λ = 2 | 0.299 ± 0.011 (1.06 bpp) | 0.441 ± 0.017 (0.99 bpp) | — |
 | Null bias β, JPEG-2000 at 0.35 bpp | −1.18 ± 0.03σ | −0.80 ± 0.03σ | −0.43 ± 0.02σ |
+| R_F, learned NC-signal at λ = 2 | 0.474 ± 0.015 (1.58 bpp) | 0.631 ± 0.018 (1.46 bpp) | — |
+| R_F at 1.5 bpp (interpolated): NC-sub / NC-signal | 0.385 / 0.449 | 0.597 / 0.642 | — |
+
+The MSE-trained codecs saturate: λ = 8 → 32 moves NC-sub from 1.47 to 1.64 bpp and
+R_F(0.02″) from 0.382 to 0.396 on the bright lens. NC-signal reaches 0.588 at
+2.32 bpp (and 0.65 at 2.7 bpp in a μ = 50 sensitivity run not in the pipeline). At
+equal rate it gains 0.04–0.06 at 1.5 bpp and nothing at ≤ 1.25 bpp, and stays well
+below JPEG-2000 everywhere (`tables/table_learned_equal_rate.md`).
+
+**Lens population** (50 random Euclid-like lenses, `tables/table4_population.md`):
+dithered quantization follows the closed form for every lens (median R_F 0.925 at
+q = σ, predicted 0.923; β consistent with zero, χ²/dof ≈ 1). The JPEG-2000 and
+learned-codec null bias varies from lens to lens far beyond its errors (χ²/dof
+40–170 at ≤ 1 bpp; intrinsic scatter 0.68σ at 0.35 bpp, 0.20σ at 1 bpp) but has
+both signs, with population mean consistent with zero (+0.12σ at 0.35 bpp) for
+random subhalo positions. Summed over lenses, the fraction of detectable subhaloes
+kept (dn/dM ∝ M⁻¹·⁹) is 96 % for q = σ, 86 % for q = 2σ, 94 % for JPEG-2000 at
+2 bpp, 79 % at 0.5 bpp, 57 % for NC-sub at λ = 2 and 74 % for NC-signal at λ = 2.
 
 The closed form R_F = (1 + q²/12σ²)⁻¹ agrees with all 72 quantization settings
 (6 steps × 4 masses × 3 lenses) within three statistical errors, 66 of them within two.
+Within one sweep these 72 points share noise draws and so are strongly correlated;
+over 8 independent seeds (576 points) the mean pull is −0.02 and the weighted
+fractional offset +0.00 ± 0.02 %, so there is no systematic
+(`tables/table1_check_systematic.md`).
 
 ## Tests
 
@@ -140,7 +190,9 @@ pytest tests
 The tests check the subhalo masses against the paper, that the mosaics round-trip,
 that dithered quantization error is uniform and unbiased, the Rice bit counts, that
 s⊥ is orthogonal to the Jacobian, that R_F for quantization matches the closed form,
-and that JPEG-2000 hits its target rate.
+that JPEG-2000 hits its target rate, the mass-resolved floor inversion, the pull
+summary, the population lens generator, and the paired crops and signal-preserving
+loss of the learned codec.
 
 ## Citation and licence
 
