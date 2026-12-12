@@ -1,5 +1,7 @@
 # lens-compression-fisher
 
+[![DOI](https://zenodo.org/badge/github/1492097386.svg)](https://doi.org/10.5281/zenodo.25113099)
+
 Code for *How Much Dark Matter Signal Does Image Compression Destroy? A rate–distortion
 study of strong-lensing substructure under lossy compression for Rubin and Euclid*.
 
@@ -144,5 +146,6 @@ and that JPEG-2000 hits its target rate.
 
 ## Citation and licence
 
-If you use this code, please cite the paper (Sil 2026). BSD 3-Clause licence;
-see `LICENSE`.
+If you use this code, please cite the paper (Sil 2026) and the archived code:
+version 1.0.0 is doi:[10.5281/zenodo.25113100](https://doi.org/10.5281/zenodo.25113100).
+BSD 3-Clause licence; see `LICENSE`.
