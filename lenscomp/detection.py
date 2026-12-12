@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .cosmology import subhalo_mass
-from .lens import CONFIGS, Renderer, Subhalo
+from .lens import CONFIGS, Instrument, LensParams, Renderer, Subhalo
 
 
 def project_out(s: np.ndarray, jac: np.ndarray) -> np.ndarray:
@@ -35,13 +35,19 @@ class Template:
 
 
 class LensSetup:
-    """Everything needed to simulate one lens configuration and score images."""
+    """Everything needed to simulate one lens configuration and score images.
 
-    def __init__(self, config: str):
+    By default this is one of the paper's fixed configurations with the subhalo on
+    the brightest arc pixel. For the lens-population study, pass an explicit
+    instrument, macro model and subhalo position instead.
+    """
+
+    def __init__(self, config: str, inst: Instrument | None = None, params: LensParams | None = None,
+                 sub_xy: tuple[float, float] | None = None):
         self.config = config
-        self.inst = CONFIGS[config]
-        self.renderer = Renderer(self.inst)
-        self.sub_xy = self.renderer.brightest_arc_pixel()
+        self.inst = CONFIGS[config] if inst is None else inst
+        self.renderer = Renderer(self.inst) if params is None else Renderer(self.inst, params)
+        self.sub_xy = self.renderer.brightest_arc_pixel() if sub_xy is None else tuple(sub_xy)
         self.mu0 = self.renderer.render()
         self.jac = self.renderer.jacobian()
         self._q, _ = np.linalg.qr(self.jac)

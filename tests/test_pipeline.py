@@ -126,3 +126,74 @@ def test_learned_weights_roundtrip(tmp_path):
 
     for a, b in zip(jax.tree_util.tree_leaves(p), jax.tree_util.tree_leaves(q)):
         assert np.array_equal(np.asarray(a), np.asarray(b))
+
+
+def test_min_mass_resolved_reduces_to_shortcut_for_constant_retention():
+    from lenscomp.analysis import min_mass, min_mass_resolved
+
+    mass = np.geomspace(1e8, 1e10, 60)
+    snr = 5.0 * (mass / 1e9) ** 1.0
+    m_meas = np.array([3e8, 1e9, 3e9])
+    for r in (1.0, 0.5, 0.2):
+        m, extrap = min_mass_resolved(mass, snr, m_meas, np.full(3, r))
+        assert m == pytest.approx(min_mass(mass, snr, r), rel=1e-3)
+        assert not extrap
+
+
+def test_min_mass_resolved_uses_retention_at_the_floor():
+    from lenscomp.analysis import min_mass_resolved
+
+    mass = np.geomspace(1e8, 1e10, 400)
+    snr = 5.0 * (mass / 1e9)
+    m_meas = np.array([1e8, 1e10])
+    rf = np.array([0.01, 1.0])  # R_F = (M / 1e10) in log-log
+    # sqrt(M/1e10) * 5 M/1e9 = 5  ->  M^1.5 = 1e9 * 1e5  ->  M = 1e14^(1/1.5)
+    m, _ = min_mass_resolved(mass, snr, m_meas, rf)
+    assert m == pytest.approx(1e14 ** (1 / 1.5), rel=1e-3)
+
+
+def test_pull_summary():
+    from lenscomp.analysis import pull_summary
+
+    pulls = [{"pred": 0.5, "meas": 0.5 + 0.01 * z, "err": 0.01} for z in (-2.5, -1.5, -0.5, 0.5, 1.5)]
+    s = pull_summary(pulls)
+    assert (s["n"], s["within1"], s["within2"], s["within3"], s["n_below"]) == (5, 2, 4, 5, 3)
+    assert s["mean_pull"] == pytest.approx(-0.5)
+
+
+def test_random_lens_is_reproducible_and_subhalo_on_arc():
+    from lenscomp.lens import Renderer
+    from lenscomp.population import random_lens
+
+    a, b = random_lens(3, seed=0), random_lens(3, seed=0)
+    assert a[1] == b[1] and a[2] == b[2]
+    inst, params, (x, y) = a
+    r = Renderer(inst, params)
+    arc = r.render(components=("source",))
+    X, Y = r.pixel_coords
+    iy, ix = np.unravel_index(np.argmin((X - x) ** 2 + (Y - y) ** 2), X.shape)
+    assert arc[iy, ix] > 0.3 * arc.max()
+
+
+def test_custom_lens_setup_matches_default():
+    from lenscomp.lens import CONFIGS, LensParams
+
+    a = LensSetup("euclid_bright")
+    b = LensSetup("x", inst=CONFIGS["euclid_bright"], params=LensParams(), sub_xy=a.sub_xy)
+    assert np.array_equal(a.mu0, b.mu0)
+    assert b.template(0.02).snr == pytest.approx(a.template(0.02).snr)
+
+
+def test_paired_crops_are_identical_and_signal_loss_trains():
+    learned = pytest.importorskip("lenscomp.codecs.learned")
+    rng = np.random.default_rng(0)
+    x0 = rng.standard_normal((8, 64, 64)).astype(np.float32)
+    x1 = x0 + 1.0
+    c1, c0 = learned._augment_crops(np.random.default_rng(1), (x1, x0), 4, 32)
+    assert np.allclose(c1 - c0, 1.0)
+    # same RNG stream as an unpaired call, so MSE-only training is unchanged
+    assert np.array_equal(learned._augment_crops(np.random.default_rng(1), x1, 4, 32), c1)
+    p = learned.train(x1, 2.0, 2, 1e-4, batch=4, paired=x0, signal_weight=10.0, log_every=0)
+    assert learned.forward(p, x1[:1])[0].shape == (1, 64, 64)
+    with pytest.raises(ValueError):
+        learned.train(x1, 2.0, 1, 1e-4, signal_weight=1.0)

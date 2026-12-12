@@ -11,6 +11,17 @@ Training minimises R + lambda * MSE (MSE in sigma^2, R in bits per pixel), using
 additive uniform noise for the rate term and a straight-through rounding estimator
 for the decoder. Test-time rates are ideal code lengths -log2 p of the rounded
 latents; an arithmetic coder comes within a few bytes per image of this.
+
+Signal-preserving loss (NC-signal). The training set renders every macro model
+twice with the same noise, once with and once without subhaloes, so the pair
+difference s = x_sub - x_smooth is the noise-free subhalo signal. With
+signal_weight = mu > 0 both images go through the codec and the loss becomes
+
+    R + lambda * [ MSE(x_sub) + mu * mean( ((D(x_sub) - D(x_smooth)) - s)^2 ) ]
+
+The second term penalises any change the codec makes to the subhalo signal, which
+is what the matched filter measures (its mean response). It costs nothing at test
+time: the codec still sees one image and the architecture is unchanged.
 """
 
 from __future__ import annotations
@@ -148,21 +159,36 @@ def forward(p, x, key=None):
 # --------------------------------------------------------------------------- #
 # Training
 # --------------------------------------------------------------------------- #
-def _augment_crops(rng: np.random.Generator, images: np.ndarray, batch: int, crop: int):
-    idx = rng.integers(0, len(images), batch)
-    n = images.shape[-1]
+def _augment_crops(rng: np.random.Generator, images, batch: int, crop: int):
+    """Random crops with a random flip and rotation. `images` is one array or a
+    tuple of arrays of the same shape; a tuple gets identical crops (for pairs)."""
+    arrays = images if isinstance(images, tuple) else (images,)
+    idx = rng.integers(0, len(arrays[0]), batch)
+    n = arrays[0].shape[-1]
     ox, oy = rng.integers(0, n - crop + 1, (2, batch))
-    out = np.stack([images[i, y:y + crop, x:x + crop] for i, x, y in zip(idx, ox, oy)])
     k = rng.integers(0, 4)
-    out = np.rot90(out, k, axes=(1, 2))
-    if rng.random() < 0.5:
-        out = out[:, :, ::-1]
-    return np.ascontiguousarray(out)
+    flip = rng.random() < 0.5
+    outs = []
+    for a in arrays:
+        out = np.stack([a[i, y:y + crop, x:x + crop] for i, x, y in zip(idx, ox, oy)])
+        out = np.rot90(out, k, axes=(1, 2))
+        if flip:
+            out = out[:, :, ::-1]
+        outs.append(np.ascontiguousarray(out))
+    return tuple(outs) if isinstance(images, tuple) else outs[0]
 
 
 def train(images: np.ndarray, lam: float, steps: int, peak_lr: float, params=None,
-          batch: int = 16, crop: int = 32, warmup: int | None = None, seed: int = 0, log_every: int = 500):
-    """Adam with linear warm-up and cosine decay. Returns trained params."""
+          batch: int = 16, crop: int = 32, warmup: int | None = None, seed: int = 0, log_every: int = 500,
+          paired: np.ndarray | None = None, signal_weight: float = 0.0):
+    """Adam with linear warm-up and cosine decay. Returns trained params.
+
+    With signal_weight > 0, `paired` must hold the subhalo-free twin of every image
+    in `images` (same macro model and noise) and the signal-preserving term is
+    added to the distortion (see module docstring).
+    """
+    if signal_weight > 0 and (paired is None or paired.shape != images.shape):
+        raise ValueError("signal_weight > 0 needs `paired`, the subhalo-free twins of `images`")
     params = init_params(seed) if params is None else params
     warmup = warmup if warmup is not None else max(1, steps // 20)
     sched = optax.warmup_cosine_decay_schedule(0.0, peak_lr, warmup, steps, peak_lr * 0.01)
@@ -173,11 +199,22 @@ def train(images: np.ndarray, lam: float, steps: int, peak_lr: float, params=Non
         xhat, bits = forward(p, x, key)
         rate = bits.mean() / (crop * crop)
         mse = jnp.mean((xhat - x) ** 2)
-        return rate + lam * mse, (rate, mse)
+        return rate + lam * mse, (rate, mse, 0.0)
+
+    def loss_fn_signal(p, xs, key):
+        x, x0 = xs
+        xhat, bits = forward(p, jnp.concatenate([x, x0]), key)
+        xhat, xhat0 = xhat[:batch], xhat[batch:]
+        rate = bits[:batch].mean() / (crop * crop)
+        mse = jnp.mean((xhat - x) ** 2)
+        sig = jnp.mean(((xhat - xhat0) - (x - x0)) ** 2)
+        return rate + lam * (mse + signal_weight * sig), (rate, mse, sig)
+
+    fn = loss_fn_signal if signal_weight > 0 else loss_fn
 
     @jax.jit
     def step(p, s, x, key):
-        (loss, aux), g = jax.value_and_grad(loss_fn, has_aux=True)(p, x, key)
+        (loss, aux), g = jax.value_and_grad(fn, has_aux=True)(p, x, key)
         upd, s = opt.update(g, s, p)
         return optax.apply_updates(p, upd), s, loss, aux
 
@@ -185,10 +222,15 @@ def train(images: np.ndarray, lam: float, steps: int, peak_lr: float, params=Non
     key = jax.random.PRNGKey(seed + 1)
     for i in range(steps):
         key, sub = jax.random.split(key)
-        x = jnp.asarray(_augment_crops(rng, images, batch, crop))
-        params, state, loss, (rate, mse) = step(params, state, x, sub)
+        if signal_weight > 0:
+            xb = tuple(jnp.asarray(a) for a in _augment_crops(rng, (images, paired), batch, crop))
+        else:
+            xb = jnp.asarray(_augment_crops(rng, images, batch, crop))
+        params, state, loss, (rate, mse, sig) = step(params, state, xb, sub)
         if log_every and (i % log_every == 0 or i == steps - 1):
-            print(f"  step {i:6d}  loss {float(loss):.4f}  rate {float(rate):.3f} bpp  mse {float(mse):.3f}", flush=True)
+            extra = f"  signal {float(sig):.4f}" if signal_weight > 0 else ""
+            print(f"  step {i:6d}  loss {float(loss):.4f}  rate {float(rate):.3f} bpp  mse {float(mse):.3f}{extra}",
+                  flush=True)
     return params
 
 

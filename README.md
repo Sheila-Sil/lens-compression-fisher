@@ -74,8 +74,8 @@ DATA_AVAILABILITY.md
 | Table 3: sky-noise rates | `analysis.table3` | `tables/table3_sky_noise_rates.md` |
 | Figure 1: science rate–distortion | `figures.fig1` | `figures/fig1_rate_distortion.png` |
 | Figure 2: pixel MSE vs R_F | `figures.fig2` | `figures/fig2_pixel_vs_science.png` |
-| Figure 3: null bias β | `figures.fig3` | `figures/fig3_null_bias.png` |
-| Figure 4: example images | `figures.fig4` | `figures/fig4_images.png` |
+| Figure 3: example images | `figures.fig3` | `figures/fig3_images.png` |
+| Figure 4: null bias β | `figures.fig4` | `figures/fig4_null_bias.png` |
 
 ## Conventions
 

@@ -14,11 +14,13 @@ import matplotlib.pyplot as plt  # noqa: E402
 from .analysis import curve  # noqa: E402
 
 # Series colours (one per codec family; NC-smooth is drawn with open markers) and greys.
-COLORS = {"jpeg2000": "#257de0", "quantize": "#f47230", "learned-sub": "#00b894", "learned-smooth": "#00b894"}
+COLORS = {"jpeg2000": "#257de0", "quantize": "#f47230", "learned-sub": "#00b894", "learned-smooth": "#00b894",
+          "learned-signal": "#8e44ad"}
 LABELS = {"jpeg2000": "JPEG-2000", "quantize": "Quantize + Rice",
-          "learned-sub": "Learned, NC-sub", "learned-smooth": "Learned, NC-smooth"}
+          "learned-sub": "Learned, NC-sub", "learned-smooth": "Learned, NC-smooth",
+          "learned-signal": "Learned, NC-signal"}
 TEXT, MUTED, GRID = "#191919", "#666666", "#e5e5e5"
-FAMILIES = ("jpeg2000", "quantize", "learned-sub", "learned-smooth")
+FAMILIES = ("jpeg2000", "quantize", "learned-sub", "learned-smooth", "learned-signal")
 
 
 def _style(ax, xlabel, ylabel, title, subtitle):
@@ -80,24 +82,7 @@ def fig2(results, config="euclid_bright", b=0.02, out="figures/fig2_pixel_vs_sci
     return _save(fig, out)
 
 
-def fig3(results, config="euclid_bright", b=0.02, out="figures/fig3_null_bias.png"):
-    fig, ax = plt.subplots(figsize=(7, 4.4))
-    ax.axhline(0, color=MUTED, lw=0.8)
-    for fam in FAMILIES:
-        bpp, _, _, beta, berr, _ = curve(results, config, fam, b)
-        if len(bpp):
-            _series(ax, bpp, beta, fam, berr)
-    ax.set_xscale("log")
-    ax.set_xticks([0.1, 0.2, 0.5, 1, 2, 5])
-    ax.set_xticklabels(["0.1", "0.2", "0.5", "1", "2", "5"])
-    ax.legend(frameon=False, loc="best", fontsize=8.5)
-    _style(ax, "Bit rate (bits per pixel, log scale)", "Null bias β (σ)",
-           "Mean detection statistic in subhalo-free images after compression",
-           f"{config}, template b = {b:g}″ · relative to raw data with the same noise")
-    return _save(fig, out)
-
-
-def fig4(setup, codecs, b=0.04, seed=3, out="figures/fig4_images.png"):
+def fig3(setup, codecs, b=0.04, seed=3, out="figures/fig3_images.png"):
     """codecs: list of (title, Codec). One noisy realisation through each codec."""
     from .codecs.base import run_codec
 
@@ -128,6 +113,23 @@ def fig4(setup, codecs, b=0.04, seed=3, out="figures/fig4_images.png"):
         ax.set_xticks([])
         ax.set_yticks([])
     fig.tight_layout(h_pad=1.5)
+    return _save(fig, out)
+
+
+def fig4(results, config="euclid_bright", b=0.02, out="figures/fig4_null_bias.png"):
+    fig, ax = plt.subplots(figsize=(7, 4.4))
+    ax.axhline(0, color=MUTED, lw=0.8)
+    for fam in FAMILIES:
+        bpp, _, _, beta, berr, _ = curve(results, config, fam, b)
+        if len(bpp):
+            _series(ax, bpp, beta, fam, berr)
+    ax.set_xscale("log")
+    ax.set_xticks([0.1, 0.2, 0.5, 1, 2, 5])
+    ax.set_xticklabels(["0.1", "0.2", "0.5", "1", "2", "5"])
+    ax.legend(frameon=False, loc="best", fontsize=8.5)
+    _style(ax, "Bit rate (bits per pixel, log scale)", "Null bias β (σ)",
+           "Mean detection statistic in subhalo-free images after compression",
+           f"{config}, template b = {b:g}″ · relative to raw data with the same noise")
     return _save(fig, out)
 
 
