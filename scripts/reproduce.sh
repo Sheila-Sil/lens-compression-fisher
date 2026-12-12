@@ -29,5 +29,5 @@ python -m lenscomp check-quantize --out "$ROOT/results/quantize_seeds" "${QSEEDS
 python -m lenscomp analyse --results "$ROOT/results" --quantize-seeds "$ROOT/results/quantize_seeds" --out "$ROOT/tables"
 python -m lenscomp population --models "$ROOT/data/models" --out "$ROOT/results_population" "${POP[@]}"
 python -m lenscomp population-summary --results "$ROOT/results_population" --out "$ROOT/tables"
-python -m lenscomp figures --results "$ROOT/results" --models "$ROOT/data/models" --out "$ROOT/figures"
+python -m lenscomp figures --results "$ROOT/results" --models "$ROOT/data/models" --population "$ROOT/results_population" --out "$ROOT/figures"
 python -m pytest -q tests

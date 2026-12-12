@@ -1,4 +1,4 @@
-"""Figures 1-4 of the paper, from saved sweep results."""
+"""Figures 1-5 of the paper, from saved sweep and population results."""
 
 from __future__ import annotations
 
@@ -130,6 +130,38 @@ def fig4(results, config="euclid_bright", b=0.02, out="figures/fig4_null_bias.pn
     _style(ax, "Bit rate (bits per pixel, log scale)", "Null bias β (σ)",
            "Mean detection statistic in subhalo-free images after compression",
            f"{config}, template b = {b:g}″ · relative to raw data with the same noise")
+    return _save(fig, out)
+
+
+
+def fig5(lenses, b=0.02, min_snr=2.0, out="figures/fig5_population_bias.png"):
+    """Null bias beta of every population lens, per codec setting (one row each)."""
+    fig, ax = plt.subplots(figsize=(7, 4.4))
+    meas0 = lenses[0]["measurements"]
+    keep = [L for L in lenses if L["measurements"][0]["per_b"][f"{b:g}"]["snr_raw"] >= min_snr]
+    rng = np.random.default_rng(0)
+    for j, m0 in enumerate(meas0):
+        y = len(meas0) - 1 - j
+        beta = np.array([L["measurements"][j]["per_b"][f"{b:g}"]["beta"] for L in keep])
+        err = np.array([L["measurements"][j]["per_b"][f"{b:g}"]["beta_err"] for L in keep])
+        jitter = rng.uniform(-0.18, 0.18, len(beta))
+        col = COLORS.get(m0["family"], MUTED)
+        ax.errorbar(beta, y + jitter, xerr=err, fmt="o", ms=4, color=col, alpha=0.75, elinewidth=0.8, capsize=0)
+        ax.plot([beta.mean()] * 2, [y - 0.32, y + 0.32], color=TEXT, lw=2)
+    ax.axvline(0, color=MUTED, lw=0.8)
+    ax.set_yticks(range(len(meas0)))
+    ax.set_yticklabels([f"{LABELS.get(m['family'], m['family'])}, {m['label']}" for m in meas0][::-1], fontsize=8.5)
+    ax.grid(axis="x", color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    ax.spines["bottom"].set_color(MUTED)
+    ax.tick_params(colors=MUTED, length=0)
+    ax.set_xlabel("Null bias β (σ)", color=MUTED)
+    ax.set_title("Null bias over a population of lenses", loc="left", color=TEXT, fontsize=11,
+                 fontweight="bold", pad=18)
+    ax.text(0, 1.015, f"{len(keep)} random Euclid-like lenses, template b = {b:g}″ · bar: population mean · "
+            "±1σ per lens", transform=ax.transAxes, color=MUTED, fontsize=8.5)
     return _save(fig, out)
 
 
