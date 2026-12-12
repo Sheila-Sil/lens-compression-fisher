@@ -15,7 +15,6 @@ latents; an arithmetic coder comes within a few bytes per image of this.
 
 from __future__ import annotations
 
-import pickle
 from pathlib import Path
 
 import numpy as np
@@ -194,14 +193,21 @@ def train(images: np.ndarray, lam: float, steps: int, peak_lr: float, params=Non
 
 
 def save_params(params, path):
+    """Save weights as a plain .npz archive (no pickle, safe to load from any source)."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
+    leaves = jax.tree_util.tree_leaves(params)
     with open(path, "wb") as f:
-        pickle.dump(jax.tree_util.tree_map(np.asarray, params), f)
+        np.savez(f, **{f"leaf_{i:03d}": np.asarray(v) for i, v in enumerate(leaves)})
 
 
 def load_params(path):
-    with open(path, "rb") as f:
-        return jax.tree_util.tree_map(jnp.asarray, pickle.load(f))
+    """Load weights written by save_params, checking them against the architecture."""
+    ref, treedef = jax.tree_util.tree_flatten(init_params())
+    with np.load(path, allow_pickle=False) as d:
+        leaves = [d[f"leaf_{i:03d}"] for i in range(len(d.files))]
+    if len(leaves) != len(ref) or any(a.shape != b.shape for a, b in zip(leaves, ref)):
+        raise ValueError(f"{path}: weights do not match the current network architecture")
+    return jax.tree_util.tree_unflatten(treedef, [jnp.asarray(v) for v in leaves])
 
 
 # --------------------------------------------------------------------------- #

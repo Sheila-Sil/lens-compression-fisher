@@ -22,7 +22,7 @@ a shift of the 5σ minimum detectable subhalo mass.
 ```bash
 conda env create -f environment.yml
 conda activate lenscomp
-QUICK=1 scripts/reproduce.sh    # ~4 min smoke test, writes to quick/
+QUICK=1 scripts/reproduce.sh    # smoke test in a few minutes, writes to quick/
 scripts/reproduce.sh            # full run, ~1.5 h on a 4-core CPU
 ```
 
@@ -33,7 +33,7 @@ OpenJPEG; check with `python -c "from PIL import features; print(features.check(
 
 | Step | Command | Output | Time (4 CPU cores) |
 |---|---|---|---|
-| 1. Render 12,000 training stamps; train the base model (15,000 steps) and fine-tune NC-sub and NC-smooth at λ ∈ {0.5, 2, 8} (3,000 steps each) | `python -m lenscomp train` | `data/training_n12000.npz`, `data/models/*.pkl` | ~65 min |
+| 1. Render 12,000 training stamps; train the base model (15,000 steps) and fine-tune NC-sub and NC-smooth at λ ∈ {0.5, 2, 8} (3,000 steps each) | `python -m lenscomp train` | `data/training_n12000_seed0.npz`, `data/models/*.npz` | ~65 min |
 | 2. Compress 2,048 paired noise realisations at b ∈ {0, 0.01, 0.02, 0.04, 0.08}″ for every codec setting and lens configuration; 300 bootstrap resamples | `python -m lenscomp sweep` | `results/<config>/<codec>.json` | ~15 min |
 | 3. Detection floor and tables | `python -m lenscomp analyse` | `tables/*.md` | <1 min |
 | 4. Figures | `python -m lenscomp figures` | `figures/*.png` | <1 min |

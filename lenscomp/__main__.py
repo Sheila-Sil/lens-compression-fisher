@@ -18,7 +18,7 @@ LEARNED_CONFIGS = ("euclid_bright", "euclid_faint")  # learned codecs trained on
 
 
 def model_path(models, family, lam):
-    return Path(models) / f"{family}_lam{lam:g}.pkl"
+    return Path(models) / f"{family}_lam{lam:g}.npz"
 
 
 # --------------------------------------------------------------------------- #
@@ -26,7 +26,7 @@ def cmd_train(a):
     from .codecs import learned
     from .training_data import make_training_set
 
-    data = Path(a.data) / f"training_n{a.n_train}.npz"
+    data = Path(a.data) / f"training_n{a.n_train}_seed{a.seed}.npz"
     if data.exists():
         d = np.load(data)
         smooth, sub = d["smooth"], d["sub"]
@@ -38,7 +38,7 @@ def cmd_train(a):
 
     base_steps = int(15000 * a.steps_scale)
     ft_steps = int(3000 * a.steps_scale)
-    base_file = Path(a.models) / "base_lam2.pkl"
+    base_file = Path(a.models) / "base_lam2.npz"
     if base_file.exists():
         base = learned.load_params(base_file)
     else:
@@ -102,6 +102,8 @@ def cmd_analyse(a):
     from . import analysis as A
 
     res = A.load_results(a.results)
+    if not res:
+        raise SystemExit(f"no results in {a.results} (run `python -m lenscomp sweep` first)")
     configs = [c for c in CONFIGS if A.select(res, c)]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -123,8 +125,12 @@ def cmd_figures(a):
     from .analysis import load_results
 
     res = load_results(a.results)
-    for f in (F.fig1, F.fig2, F.fig3):
-        print(f(res, out=str(Path(a.out) / Path(f.__defaults__[-1]).name)))
+    if not res:
+        raise SystemExit(f"no results in {a.results} (run `python -m lenscomp sweep` first)")
+    out = Path(a.out)
+    print(F.fig1(res, out=str(out / "fig1_rate_distortion.png")))
+    print(F.fig2(res, out=str(out / "fig2_pixel_vs_science.png")))
+    print(F.fig3(res, out=str(out / "fig3_null_bias.png")))
     from .codecs.jpeg2000 import JPEG2000
     from .codecs.quantize import QuantizeRice
     from .detection import LensSetup
@@ -135,7 +141,7 @@ def cmd_figures(a):
         from .codecs import learned
 
         codecs.append(("Learned (NC-sub)", learned.LearnedCodec(learned.load_params(p), "λ=2")))
-    print(F.fig4(LensSetup("euclid_bright"), codecs, out=str(Path(a.out) / "fig4_images.png")))
+    print(F.fig4(LensSetup("euclid_bright"), codecs, out=str(out / "fig4_images.png")))
 
 
 # --------------------------------------------------------------------------- #

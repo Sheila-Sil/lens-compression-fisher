@@ -56,9 +56,15 @@ def snr_mass_curve(setup: LensSetup, b_grid=None):
 
 
 def min_mass(mass, snr, retention: float, threshold: float = 5.0) -> float:
-    """Solve sqrt(R_F) * SNR_raw(M) = threshold by log-log interpolation."""
+    """Solve sqrt(R_F) * SNR_raw(M) = threshold by log-log interpolation.
+
+    Returns NaN if the threshold is not crossed inside the mass grid, rather than
+    clamping to an end point.
+    """
+    if not np.all(np.diff(snr) > 0):
+        raise ValueError("SNR must increase with mass for the inversion to be unique")
     s = np.sqrt(max(retention, 1e-12)) * snr
-    if s.max() < threshold:
+    if not s[0] <= threshold <= s[-1]:
         return np.nan
     return float(np.exp(np.interp(np.log(threshold), np.log(s), np.log(mass))))
 

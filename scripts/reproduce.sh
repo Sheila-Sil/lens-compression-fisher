@@ -2,7 +2,7 @@
 # Reproduce every table and figure.
 #
 #   scripts/reproduce.sh          full run (~1.5 h on a 4-core CPU, most of it training)
-#   QUICK=1 scripts/reproduce.sh  smoke test (~5 min): fewer stamps, steps and realisations
+#   QUICK=1 scripts/reproduce.sh  smoke test (a few minutes): fewer stamps, steps and realisations
 #
 # Outputs: data/ (training set, models), results/ (JSON), tables/ (Markdown), figures/ (PNG).
 set -euo pipefail
