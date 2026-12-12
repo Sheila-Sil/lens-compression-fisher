@@ -36,7 +36,7 @@ OpenJPEG; check with `python -c "from PIL import features; print(features.check(
 | 4. Detection floor, tables and checks | `python -m lenscomp analyse` | `tables/*.md` | ~1 min |
 | 5. Lens population: 50 random lenses and subhalo positions, 8 codec settings | `python -m lenscomp population` | `results_population/lens*.json` | ~25 min |
 | 6. Population summary (Table 4) | `python -m lenscomp population-summary` | `tables/table4_population.md` | seconds |
-| 7. Figures | `python -m lenscomp figures` | `figures/*.png` | <1 min |
+| 7. Figures 1–5 | `python -m lenscomp figures` | `figures/*.png` | <1 min |
 | 8. Unit tests | `pytest tests` | — | ~1 min |
 
 Every step can be rerun on its own, and `train` skips any model that already exists.
@@ -60,7 +60,7 @@ lenscomp/
   experiment.py     R_F, β and bootstrap errors for one codec setting           (§3.4)
   analysis.py       mass-resolved M_min, Tables 0–3 and their checks            (§4.5, §5.2)
   population.py     random lenses and subhalo positions; Table 4
-  figures.py        Figures 1–4
+  figures.py        Figures 1–5
   __main__.py       command-line interface
 scripts/reproduce.sh
 scripts/package_release.sh   bundle weights, results, tables and figures for Zenodo
@@ -87,6 +87,7 @@ DATA_AVAILABILITY.md
 | Figure 2: pixel MSE vs R_F | `figures.fig2` | `figures/fig2_pixel_vs_science.png` |
 | Figure 3: example images | `figures.fig3` | `figures/fig3_images.png` |
 | Figure 4: null bias β | `figures.fig4` | `figures/fig4_null_bias.png` |
+| Figure 5: null bias over the lens population | `figures.fig5` | `figures/fig5_population_bias.png` |
 
 ## Conventions
 

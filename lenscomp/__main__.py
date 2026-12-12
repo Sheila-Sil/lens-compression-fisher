@@ -239,6 +239,11 @@ def cmd_figures(a):
         codecs.append(("Learned (NC-sub)", learned.LearnedCodec(learned.load_params(p), "λ=2")))
     print(F.fig3(LensSetup("euclid_bright"), codecs, out=str(out / "fig3_images.png")))
     print(F.fig4(res, out=str(out / "fig4_null_bias.png")))
+    from .population import load_population
+
+    lenses = load_population(a.population)
+    if lenses:
+        print(F.fig5(lenses, out=str(out / "fig5_population_bias.png")))
 
 
 # --------------------------------------------------------------------------- #
@@ -272,9 +277,10 @@ def main(argv=None):
                     help="output of check-quantize (skipped if missing)")
     an.set_defaults(func=cmd_analyse)
 
-    f = sp.add_parser("figures", help="figures 1-4")
+    f = sp.add_parser("figures", help="figures 1-5")
     f.add_argument("--results", default="results")
     f.add_argument("--models", default="data/models")
+    f.add_argument("--population", default="results_population", help="population results (Figure 5)")
     f.add_argument("--out", default="figures")
     f.set_defaults(func=cmd_figures)
 
