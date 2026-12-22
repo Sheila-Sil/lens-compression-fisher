@@ -3,6 +3,14 @@ mean-scale hyperprior as `learned.py`.
 
 The transform starts from a known good solution instead of random convolutions, and
 training is free to move away from it. The loss is R + lambda * MSE, as for NC-sub.
+
+Trained on pixel error, the decoder S shrinks some spatial frequencies more than others:
+S A is not the identity, so even without quantization an image mu becomes S A mu. Equal
+shrinkage would be a change of brightness, which the lens model absorbs. Unequal
+shrinkage has a component along the subhalo template that depends on the lens, which is
+a null bias.
+`with_inverse_decoder` sets S = A^-1 after training, and `shrinkage_bias` predicts
+the bias of the trained decoder from this argument alone.
 """
 
 from __future__ import annotations
@@ -83,6 +91,31 @@ def train(images, lam: float, steps: int, peak_lr: float = 1e-3, batch: int = 16
         if log_every and (i % log_every == 0 or i == steps - 1):
             print(f"  step {i:6d}  rate {float(rate):.3f} bpp  mse {float(mse):.3f}", flush=True)
     return params
+
+
+def load_params(path):
+    """Load linear-codec weights written by learned.save_params."""
+    ref, treedef = jax.tree_util.tree_flatten(init_params(1.0))
+    with np.load(path, allow_pickle=False) as d:
+        leaves = [d[f"leaf_{i:03d}"] for i in range(len(d.files))]
+    if len(leaves) != len(ref) or any(a.shape != b.shape for a, b in zip(leaves, ref)):
+        raise ValueError(f"{path}: weights do not match the linear codec")
+    return jax.tree_util.tree_unflatten(treedef, [jnp.asarray(v) for v in leaves])
+
+
+def with_inverse_decoder(params):
+    """Same encoder and entropy model (so the same bits), decoder replaced by A^-1."""
+    return {**params, "S": jnp.asarray(np.linalg.inv(np.asarray(params["A"], np.float64)), jnp.float32)}
+
+
+def shrinkage_bias(params, mu0: np.ndarray, unit: np.ndarray) -> float:
+    """Null bias predicted from the transform alone: unit . (S A mu0 - mu0), in sigma."""
+    n = mu0.shape[-1]
+    m = n // 8
+    b = np.asarray(mu0, np.float64).reshape(m, 8, m, 8).transpose(0, 2, 1, 3).reshape(m, m, 64)
+    sa = np.asarray(params["S"], np.float64) @ np.asarray(params["A"], np.float64)
+    d = (b @ sa.T - b).reshape(m, m, 8, 8).transpose(0, 2, 1, 3).reshape(n, n)
+    return float(d.ravel() @ unit)
 
 
 _eval = jax.jit(lambda p, x: forward(p, x, None))
