@@ -252,3 +252,25 @@ def test_inverse_decoder_keeps_the_bits_and_removes_the_shrinkage_bias(setup, tm
 
     learned.save_params(q, tmp_path / "w.npz")
     assert np.array_equal(linear.load_params(tmp_path / "w.npz")["S"], q["S"])
+
+
+def test_projected_loss_ignores_what_the_lens_model_absorbs():
+    jax = pytest.importorskip("jax")
+    import jax.numpy as jnp
+    from lenscomp.codecs import linear, projected
+
+    pairs = projected.make_pairs(2, seed=1, workers=1)
+    mu0, s, q, u = (jnp.asarray(a) for a in pairs)
+    assert np.allclose(np.einsum("bik,bi->bk", pairs[2], pairs[3]), 0, atol=1e-4)  # u is orthogonal to J
+    p = linear.init_params(0.5)
+    p.pop("S")
+    key = jax.random.PRNGKey(0)
+    full = projected.loss_terms(p, mu0, s, q, u, key, "full")
+    mu = projected.loss_terms(p, mu0, s, q, u, key, "mu")
+    assert full[:2] == mu[:2]
+    assert 0 < float(mu[2]) < float(full[2])
+
+    trained = projected.train(pairs, 1.0, "nu", 1.0, steps=2, batch=2, log_every=0)
+    assert np.allclose(np.asarray(trained["S"]) @ np.asarray(trained["A"]), np.eye(64), atol=1e-4)
+    with pytest.raises(ValueError):
+        projected.train(pairs, 1.0, "other", steps=1)
