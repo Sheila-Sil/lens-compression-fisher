@@ -274,3 +274,17 @@ def test_projected_loss_ignores_what_the_lens_model_absorbs():
     assert np.allclose(np.asarray(trained["S"]) @ np.asarray(trained["A"]), np.eye(64), atol=1e-4)
     with pytest.raises(ValueError):
         projected.train(pairs, 1.0, "other", steps=1)
+
+
+def test_evidence_steps_spend_bits_where_the_templates_are():
+    from lenscomp.codecs.dct import DCTCodec, evidence_steps
+
+    y, x = np.mgrid[:64, :64]
+    u = np.cos(np.pi * (2 * (x % 8) + 1) / 16)[None]  # all evidence in one low frequency
+    u = u / np.linalg.norm(u)
+    steps = evidence_steps(u, 4.0, 2.0)
+    assert np.unravel_index(np.argmin(steps), steps.shape) == (0, 1)
+    assert np.allclose(evidence_steps(u, 0.0, 2.0), 2.0)
+    z = np.random.default_rng(0).standard_normal((8, 64, 64))
+    out, bits = DCTCodec(steps, z, label="w").compress_batch(z)
+    assert out.shape == z.shape and bits > 0

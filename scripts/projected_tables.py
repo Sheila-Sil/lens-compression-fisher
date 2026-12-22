@@ -51,6 +51,9 @@ def main():
     old = [grab("pilot/decoder_test/population", j) for j in (1, 3)]
     for lam, d in zip((1, 2), old):
         row(f"Pilot 2 codec (inverse decoder), λ={lam}", 0, d)
+    dct = [grab(T / "dct/pop", j) for j in range(4)]
+    for n, d in zip(("Evidence-weighted DCT, scale 2.2", "Evidence-weighted DCT, scale 3", "Plain DCT, q=3σ", "Plain DCT, q=3.6σ"), dct):
+        row(n + " (no training)", "–", d)
     runs = {}
     for d in sorted(T.glob("*_l*_s*")):
         o, l, s = d.name.split("_")
@@ -70,11 +73,32 @@ def main():
         return f"{np.median(d):+.3f} ({q[0]:+.3f} to {q[1]:+.3f})"
     out.append(f"| JPEG-2000 | {np.median(base):.3f} | – | – | – | {ci(base - ref_old)} |")
     out.append(f"| Pilot 2 codec | {np.median(ref_old):.3f} | – | {ci(ref_old - base)} | {(ref_old > base).sum()}/{ok.sum()} | – |")
+    sc = {}
+    for n, c in (("Plain DCT", dct[2:]), ("Evidence-weighted DCT", dct[:2])):
+        m = sc[n] = at_rate(c, "R_F", RATE)[ok]
+        out.append(f"| {n} (no training) | {np.median(m):.3f} | – | {ci(m - base)} | {(m > base).sum()}/{ok.sum()} | {ci(m - ref_old)} |")
     for o, seeds in runs.items():
         per = np.array([at_rate(c, "R_F", RATE)[ok] for c in seeds.values()])
         m = per.mean(0)
+        sc[o] = m
         out.append(f"| {o} | {np.median(m):.3f} | {', '.join(f'{np.median(p):.3f}' for p in per)} | {ci(m - base)} | "
                    f"{(m > base).sum()}/{ok.sum()} | {ci(m - ref_old)} |")
+    out += ["", "Other paired differences at the same rate:", "", "| Comparison | median ΔR_F | lenses better |", "|---|---|---|"]
+    for a, b in (("nu", "pixel"), ("mu", "full"), ("nu", "full"), ("nu", "Evidence-weighted DCT")):
+        if a in sc and b in sc:
+            d = sc[a] - sc[b]
+            out.append(f"| {a} − {b} | {ci(d)} | {(d > 0).sum()}/{ok.sum()} |")
+    out += ["", "β scatter and pixel MSE at 1 bpp (interpolated in rate between the two settings; seeds averaged):", "",
+            "| Codec | β scatter | Pixel MSE (σ²) |", "|---|---|---|"]
+
+    def at1(c, f):
+        x = [np.median(d["bpp"]) for d in c]
+        o = np.argsort(x)
+        return np.interp(RATE, np.array(x)[o], np.array([f(d) for d in c])[o])
+    for n, cs in [("JPEG-2000", [j2k]), ("Pilot 2 codec", [old]), ("Plain DCT", [dct[2:]]), ("Evidence-weighted DCT", [dct[:2]])] + [
+            (o, list(v.values())) for o, v in runs.items()]:
+        out.append(f"| {n} | {np.mean([at1(c, lambda d: scatter(d, ok)) for c in cs]):.2f} | "
+                   f"{np.mean([at1(c, lambda d: np.median(d['mse'])) for c in cs]):.2f} |")
     txt = "\n".join(out) + "\n"
     Path("docs/projected_pilot.md").write_text(txt)
     print(txt)
