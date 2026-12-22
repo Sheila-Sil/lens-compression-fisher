@@ -36,7 +36,7 @@ cols = [("Original", tpl.s_perp, np.zeros((64, 64)), None)]
 for name, c in codecs:
     a, bpp = run_codec(c, L.mu0 + noise)
     b, _ = run_codec(c, L.image(B) + noise)
-    m = measure(L, c, noise[:512], b_values=(0.02,), n_boot=2)
+    m = measure(L, c, noise, b_values=(0.02,), n_boot=2)
     v = m.per_b["0.02"]
     cols.append((f"{name}\n{bpp:.2f} bpp", perp(b[0] - L.mu0 - noise[0]), perp((a - L.mu0 - noise).mean(0)), v))
     print(name, bpp, v["R_F"], v["beta"])
@@ -56,7 +56,7 @@ for j, (name, sig, bias, v) in enumerate(cols, 1):
     ax[0, j].imshow(gaussian_filter(sig, 1), cmap="RdBu_r", vmin=-v0, vmax=v0)
     ax[1, j].imshow(gaussian_filter(bias, 0.7), cmap="RdBu_r", vmin=-0.3, vmax=0.3)
     ax[0, j].set_title(name, fontsize=9)
-    ax[1, j].set_xlabel("no false signal" if v is None else f"false signal {v['beta']:+.2f}σ".replace("-", "−"), fontsize=8.5)
+    ax[1, j].set_xlabel("no false signal" if v is None else f"false signal {round(v['beta'], 2) + 0.0:+.2f}σ".replace("-", "−").replace("+0.00", "0.00"), fontsize=8.5)
     ax[0, j].set_xlabel("100% of evidence" if v is None else f"keeps {100 * v['R_F']:.0f}%", fontsize=8.5)
 ax[0, 1].set_ylabel("With a clump", fontsize=9)
 ax[1, 1].set_ylabel("No clump", fontsize=9)

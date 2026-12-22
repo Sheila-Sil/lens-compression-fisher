@@ -229,6 +229,23 @@ the linear codec; a nonlinear decoder generally has no exact inverse to swap in.
 
 The command uses the weights in `pilot/models/` and trains them first if they are missing.
 
+### Projected-loss pilot
+
+Where should the bits go near 1 bpp? About 91 % of the marginalised subhalo signal sits in 16 of
+the 64 DCT frequencies, while training on pixel error spreads bits evenly over the noise.
+`codecs/projected.py` trains the linear codec, with its decoder tied to A⁻¹, on
+R + λ·(MSE + weight·science term). `codecs/dct.py:evidence_steps` sets the steps of a fixed DCT
+from the same templates with no training. Weights were chosen on 20 validation lenses
+(indices 100–119) and scored on the 50-lens population with three seeds.
+
+At 1 bpp the median R_F is 0.794 with the ν term, 0.763 with the projected μ term, 0.770 with
+the unprojected signal term, 0.810 for the untrained evidence-weighted DCT and 0.704 for
+JPEG-2000. So the gain comes from weighting frequencies by the evidence: training adds nothing
+over the closed-form steps in a linear codec, and the projection does not help. The cost is pixel
+error (0.69σ² for ν, 0.76σ² for the weighted DCT, 0.60σ² for JPEG-2000). Full tables:
+[`docs/projected_pilot.md`](docs/projected_pilot.md), from `scripts/projected_tables.py`.
+`scripts/codec_picture.py` draws one lens after each codec.
+
 ## Tests
 
 ```bash

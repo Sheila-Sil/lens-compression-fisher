@@ -57,6 +57,9 @@ def main():
     runs = {}
     for d in sorted(T.glob("*_l*_s*")):
         o, l, s = d.name.split("_")
+        if len(list((d / "pop").glob("lens*.json"))) < 50:
+            print(f"skipping unfinished run {d.name}", file=sys.stderr)
+            continue
         c = grab(d / "pop")
         runs.setdefault(o, {}).setdefault(int(s[1:]), []).append(c)
         row(f"{o}, λ={l[1:]}", s[1:], c)
@@ -78,7 +81,7 @@ def main():
         m = sc[n] = at_rate(c, "R_F", RATE)[ok]
         out.append(f"| {n} (no training) | {np.median(m):.3f} | – | {ci(m - base)} | {(m > base).sum()}/{ok.sum()} | {ci(m - ref_old)} |")
     for o, seeds in runs.items():
-        per = np.array([at_rate(c, "R_F", RATE)[ok] for c in seeds.values()])
+        per = np.array([at_rate(c, "R_F", RATE)[ok] for c in seeds.values() if len(c) > 1])
         m = per.mean(0)
         sc[o] = m
         out.append(f"| {o} | {np.median(m):.3f} | {', '.join(f'{np.median(p):.3f}' for p in per)} | {ci(m - base)} | "
@@ -96,7 +99,7 @@ def main():
         o = np.argsort(x)
         return np.interp(RATE, np.array(x)[o], np.array([f(d) for d in c])[o])
     for n, cs in [("JPEG-2000", [j2k]), ("Pilot 2 codec", [old]), ("Plain DCT", [dct[2:]]), ("Evidence-weighted DCT", [dct[:2]])] + [
-            (o, list(v.values())) for o, v in runs.items()]:
+            (o, [c for c in v.values() if len(c) > 1]) for o, v in runs.items()]:
         out.append(f"| {n} | {np.mean([at1(c, lambda d: scatter(d, ok)) for c in cs]):.2f} | "
                    f"{np.mean([at1(c, lambda d: np.median(d['mse'])) for c in cs]):.2f} |")
     txt = "\n".join(out) + "\n"
