@@ -223,3 +223,32 @@ def test_linear_codec_starts_at_the_dct():
     p = linear.train(x.astype(np.float32), 2.0, 2, batch=2, log_every=0)
     out, bits = linear.LinearCodec(p, "test").compress_batch(x)
     assert out.shape == x.shape and bits > 0
+
+
+def test_inverse_decoder_keeps_the_bits_and_removes_the_shrinkage_bias(setup, tmp_path):
+    pytest.importorskip("jax")
+    from lenscomp.codecs import learned, linear
+
+    p = linear.init_params(0.5)
+    unit = setup.template(0.02).unit
+    # shrinking every frequency equally is a change of brightness, which the lens model absorbs
+    assert abs(linear.shrinkage_bias({**p, "S": 0.8 * p["S"]}, setup.mu0, unit)) < 1e-3
+    # shrinking high frequencies more, as training on MSE does, is not absorbed
+    k = np.add.outer(np.arange(8), np.arange(8)).ravel()
+    p["S"] = p["S"] * np.asarray(1 - 0.3 * k / k.max(), np.float32)
+    noise = noise_draws(256, 64, seed=3)
+    x = setup.mu0 + noise
+    out, bits = linear.LinearCodec(p, "shrunk").compress_batch(x)
+    q = linear.with_inverse_decoder(p)
+    out_inv, bits_inv = linear.LinearCodec(q, "inverse").compress_batch(x)
+
+    pred = linear.shrinkage_bias(p, setup.mu0, unit)
+    beta, beta_inv = (((d - x).reshape(256, -1) @ unit).mean() for d in (out, out_inv))
+    assert abs(pred) > 0.1
+    assert beta == pytest.approx(pred, abs=0.05)
+    assert abs(beta_inv) < 0.05
+    assert abs(linear.shrinkage_bias(q, setup.mu0, unit)) < 1e-3
+    assert bits_inv == bits
+
+    learned.save_params(q, tmp_path / "w.npz")
+    assert np.array_equal(linear.load_params(tmp_path / "w.npz")["S"], q["S"])

@@ -211,6 +211,24 @@ tables: [`docs/pilot_sweep.md`](docs/pilot_sweep.md) and
 The pilot takes roughly 25 minutes on two CPU cores. `scripts/pilot_figure.py` draws the
 figure and `scripts/time_paired_step.py` times the paper's network on paired 64×64 stamps.
 
+### Decoder test
+
+`python -m lenscomp decoder-test` asks where the DCT-start codec's null bias comes from.
+Training on pixel error makes the decoder scale down high spatial frequencies (to about
+0.62 of their value at λ = 1 and 0.70 at λ = 2) and leave low ones alone. Shrinking every
+frequency equally would be a change of brightness, which the lens model absorbs; unequal
+shrinkage is not absorbed and looks like a subhalo.
+
+The test replaces the trained decoder S with the exact inverse of the encoder, S = A⁻¹,
+with no retraining and the same bits. Over the lens population the scatter of β falls from
+0.41σ to 0.04σ at λ = 1 and from 0.29σ to 0.01σ at λ = 2, while the median R_F stays the
+same (0.611 → 0.613 and 0.755 → 0.756). The bias predicted from the trained transform alone
+has a correlation of 0.99 with the measured β at both λ. Full tables:
+[`docs/decoder_test.md`](docs/decoder_test.md). This uses one training seed and applies to
+the linear codec; a nonlinear decoder generally has no exact inverse to swap in.
+
+The command uses the weights in `pilot/models/` and trains them first if they are missing.
+
 ## Tests
 
 ```bash
@@ -221,8 +239,8 @@ The tests check the subhalo masses against the paper, that the mosaics round-tri
 that dithered quantization error is uniform and unbiased, the Rice bit counts, that
 s⊥ is orthogonal to the Jacobian, that R_F for quantization matches the closed form,
 that JPEG-2000 hits its target rate, the mass-resolved floor inversion, the pull
-summary, the population lens generator, and the paired crops and signal-preserving
-loss of the learned codec.
+summary, the population lens generator, the paired crops and signal-preserving
+loss of the learned codec, and the inverse decoder of the linear codec.
 
 ## Citation and licence
 

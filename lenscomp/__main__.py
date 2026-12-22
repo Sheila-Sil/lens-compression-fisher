@@ -1,5 +1,5 @@
 """Command-line entry point:
-python -m lenscomp {train,sweep,analyse,figures,check-quantize,population,population-summary,pilot}."""
+python -m lenscomp {train,sweep,analyse,figures,check-quantize,population,population-summary,pilot,decoder-test}."""
 
 from __future__ import annotations
 
@@ -259,17 +259,9 @@ def cmd_pilot(a):
     from .detection import LensSetup
     from .experiment import measure, noise_draws
     from .population import load_population, population_tables, run_population
-    from .training_data import make_training_set
 
     out = Path(a.out)
-    data = Path(a.data) / f"training_n{a.n_train}_seed{a.seed}.npz"
-    if data.exists():
-        sub = np.load(data)["sub"]
-    else:
-        print(f"rendering {a.n_train} training stamps ...", flush=True)
-        smooth, sub = make_training_set(a.n_train, seed=a.seed)
-        data.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(data, smooth=smooth, sub=sub)
+    sub = _training_subs(a)
 
     dct = {q: DCTCodec(q, sub[:4000]) for q in PILOT_Q}
     lin = {}
@@ -304,6 +296,64 @@ def cmd_pilot(a):
     run_population(codecs, a.n_lenses, out / "population", n_real=a.n_pop, n_boot=100, seed=a.seed)
     body = population_tables(load_population(out / "population"))
     (out / "pilot_population.md").write_text("Transform pilot: lens population\n\n" + body + "\n")
+    print(body)
+
+
+def _training_subs(a):
+    """The training stamps with subhaloes, rendered once and cached."""
+    from .training_data import make_training_set
+
+    data = Path(a.data) / f"training_n{a.n_train}_seed{a.seed}.npz"
+    if data.exists():
+        return np.load(data)["sub"]
+    print(f"rendering {a.n_train} training stamps ...", flush=True)
+    smooth, sub = make_training_set(a.n_train, seed=a.seed)
+    data.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(data, smooth=smooth, sub=sub)
+    return sub
+
+
+def cmd_decoder_test(a):
+    """Null bias of the DCT-start codec with its trained decoder and with S = A^-1."""
+    from .codecs import learned, linear
+    from .detection import LensSetup
+    from .population import load_population, population_tables, random_lens, run_population
+
+    params = {}
+    for lam in PILOT_POP_LAMBDAS:
+        f = Path(a.models) / f"linear_lam{lam:g}.npz"
+        if not f.exists():
+            print(f"linear codec: {a.steps} steps at lambda = {lam:g}", flush=True)
+            learned.save_params(linear.train(_training_subs(a), lam, a.steps, seed=a.seed), f)
+        params[lam] = linear.load_params(f)
+
+    codecs = []
+    for lam, p in params.items():
+        codecs.append(linear.LinearCodec(p, f"λ={lam:g}, trained decoder"))
+        codecs.append(linear.LinearCodec(linear.with_inverse_decoder(p), f"λ={lam:g}, inverse decoder"))
+    out = Path(a.out)
+    run_population(codecs, a.n_lenses, out / "population", n_real=a.n_real, n_boot=100, seed=a.seed)
+    lenses = load_population(out / "population")
+
+    lines = ["Decoder test: trained decoder against S = A⁻¹", "", population_tables(lenses), "",
+             "Null bias predicted from the trained transform alone, ŝ⊥ᵀ(SAμ₀ − μ₀), against the measured β "
+             "(lenses with raw SNR ≥ 2 at b = 0.02″):", "",
+             "| Setting | Correlation | RMS β | RMS (β − prediction) |", "|---|---|---|---|"]
+    rows = []
+    for L in lenses:
+        if L["measurements"][0]["per_b"]["0.02"]["snr_raw"] < 2:
+            continue
+        inst, lens, xy = random_lens(L["index"], a.seed)
+        setup = LensSetup(inst.name, inst=inst, params=lens, sub_xy=xy)
+        rows.append([(L["measurements"][2 * j]["per_b"]["0.02"]["beta"],
+                      linear.shrinkage_bias(p, setup.mu0, setup.template(0.02).unit))
+                     for j, p in enumerate(params.values())])
+    for j, lam in enumerate(params):
+        beta, pred = np.array([r[j] for r in rows]).T
+        lines.append(f"| λ={lam:g}, trained decoder | {np.corrcoef(beta, pred)[0, 1]:.3f} | "
+                     f"{np.sqrt(np.mean(beta**2)):.3f} | {np.sqrt(np.mean((beta - pred) ** 2)):.3f} |")
+    body = "\n".join(lines)
+    (out / "decoder_test.md").write_text(body + "\n")
     print(body)
 
 
@@ -379,6 +429,17 @@ def main(argv=None):
     pl.add_argument("--seed", type=int, default=0)
     pl.add_argument("--out", default="pilot")
     pl.set_defaults(func=cmd_pilot)
+
+    dt = sp.add_parser("decoder-test", help="null bias with the trained decoder and with its exact inverse")
+    dt.add_argument("--data", default="data")
+    dt.add_argument("--models", default="pilot/models", help="pilot weights (trained here if missing)")
+    dt.add_argument("--n-train", type=int, default=12000)
+    dt.add_argument("--steps", type=int, default=4000)
+    dt.add_argument("--n-lenses", type=int, default=50)
+    dt.add_argument("--n-real", type=int, default=512)
+    dt.add_argument("--seed", type=int, default=0)
+    dt.add_argument("--out", default="pilot/decoder_test")
+    dt.set_defaults(func=cmd_decoder_test)
 
     a = ap.parse_args(argv)
     a.func(a)
