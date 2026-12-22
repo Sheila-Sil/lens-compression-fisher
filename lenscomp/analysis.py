@@ -24,6 +24,8 @@ FAMILY_NAMES = {
     "learned-sub": "Learned (NC-sub)",
     "learned-smooth": "Learned (NC-smooth)",
     "learned-signal": "Learned (NC-signal)",
+    "dct": "Fixed DCT",
+    "linear": "Learned, DCT start",
 }
 
 

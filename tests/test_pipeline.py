@@ -197,3 +197,29 @@ def test_paired_crops_are_identical_and_signal_loss_trains():
     assert learned.forward(p, x1[:1])[0].shape == (1, 64, 64)
     with pytest.raises(ValueError):
         learned.train(x1, 2.0, 1, 1e-4, signal_weight=1.0)
+
+
+def test_dct_codec_error_is_bounded_and_rate_falls_with_step():
+    from lenscomp.codecs.dct import DCTCodec, block_dct, block_idct
+
+    x = np.random.default_rng(0).standard_normal((32, 64, 64)) * 3
+    assert np.allclose(block_idct(block_dct(x)), x)
+    fine, coarse = DCTCodec(1.0, x), DCTCodec(3.0, x)
+    d1, b1 = run_codec(fine, x)
+    d3, b3 = run_codec(coarse, x)
+    assert np.mean((d1 - x) ** 2) == pytest.approx(1 / 12, rel=0.05)
+    assert b3 < b1
+
+
+def test_linear_codec_starts_at_the_dct():
+    pytest.importorskip("jax")
+    from lenscomp.codecs import linear
+    from lenscomp.codecs.dct import block_dct
+
+    c = linear.dct_matrix()
+    assert np.allclose(c @ c.T, np.eye(64))
+    x = np.random.default_rng(1).standard_normal((2, 64, 64))
+    assert np.allclose(x[0, :8, :8].ravel() @ c.T, block_dct(x)[0, 0, 0].ravel())
+    p = linear.train(x.astype(np.float32), 2.0, 2, batch=2, log_every=0)
+    out, bits = linear.LinearCodec(p, "test").compress_batch(x)
+    assert out.shape == x.shape and bits > 0

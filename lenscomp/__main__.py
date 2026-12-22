@@ -1,5 +1,5 @@
 """Command-line entry point:
-python -m lenscomp {train,sweep,analyse,figures,check-quantize,population,population-summary}."""
+python -m lenscomp {train,sweep,analyse,figures,check-quantize,population,population-summary,pilot}."""
 
 from __future__ import annotations
 
@@ -246,6 +246,67 @@ def cmd_figures(a):
         print(F.fig5(lenses, out=str(out / "fig5_population_bias.png")))
 
 
+PILOT_Q = (1.0, 1.5, 2.0, 2.5, 3.0, 3.5)
+PILOT_LAMBDAS = (0.7, 1.0, 2.0, 4.0, 8.0)
+PILOT_POP_LAMBDAS = (1.0, 2.0)
+
+
+def cmd_pilot(a):
+    """Fixed DCT baseline and DCT-initialised linear codec (transform pilot)."""
+    from .codecs import learned, linear
+    from .codecs.dct import DCTCodec
+    from .codecs.jpeg2000 import JPEG2000
+    from .detection import LensSetup
+    from .experiment import measure, noise_draws
+    from .population import load_population, population_tables, run_population
+    from .training_data import make_training_set
+
+    out = Path(a.out)
+    data = Path(a.data) / f"training_n{a.n_train}_seed{a.seed}.npz"
+    if data.exists():
+        sub = np.load(data)["sub"]
+    else:
+        print(f"rendering {a.n_train} training stamps ...", flush=True)
+        smooth, sub = make_training_set(a.n_train, seed=a.seed)
+        data.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(data, smooth=smooth, sub=sub)
+
+    dct = {q: DCTCodec(q, sub[:4000]) for q in PILOT_Q}
+    lin = {}
+    for lam in PILOT_LAMBDAS:
+        t = time.time()
+        print(f"linear codec: {a.steps} steps at lambda = {lam:g}", flush=True)
+        p = linear.train(sub, lam, a.steps, seed=a.seed)
+        learned.save_params(p, out / "models" / f"linear_lam{lam:g}.npz")
+        lin[lam] = linear.LinearCodec(p, f"λ={lam:g}")
+        print(f"  trained in {time.time() - t:.0f}s", flush=True)
+    j2k = {r: JPEG2000(r) for r in (1.0, 1.5, 2.0)}
+
+    lines = ["Transform pilot: R_F and null bias at b = 0.02″", "",
+             "| Lens | Codec | Setting | Rate (bpp) | Pixel MSE (σ²) | R_F | β |", "|---|---|---|---|---|---|---|"]
+    for config in a.configs.split(","):
+        setup = LensSetup(config)
+        noise = noise_draws(a.n_real, setup.inst.npix, seed=a.seed)
+        rows = []
+        for c in (*j2k.values(), *dct.values(), *lin.values()):
+            m = measure(setup, c, noise, n_boot=a.n_boot, seed=a.seed)
+            v = m.per_b["0.02"]
+            rows.append(m.to_dict())
+            lines.append(f"| {config} | {c.family} | {c.label} | {m.bpp:.2f} | {m.mse_input:.3f} | "
+                         f"{v['R_F']:.3f} ± {v['R_F_err']:.3f} | {v['beta']:+.2f} ± {v['beta_err']:.2f} |")
+            print(lines[-1], flush=True)
+        f = out / config / "pilot.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(rows, indent=1))
+        (out / "pilot_sweep.md").write_text("\n".join(lines) + "\n")
+
+    codecs = [j2k[1.0], j2k[1.5], dct[2.5], *(lin[x] for x in PILOT_POP_LAMBDAS)]
+    run_population(codecs, a.n_lenses, out / "population", n_real=a.n_pop, n_boot=100, seed=a.seed)
+    body = population_tables(load_population(out / "population"))
+    (out / "pilot_population.md").write_text("Transform pilot: lens population\n\n" + body + "\n")
+    print(body)
+
+
 # --------------------------------------------------------------------------- #
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="lenscomp", description=__doc__)
@@ -305,6 +366,19 @@ def main(argv=None):
     ps.add_argument("--results", default="results_population")
     ps.add_argument("--out", default="tables")
     ps.set_defaults(func=cmd_population_summary)
+
+    pl = sp.add_parser("pilot", help="fixed-DCT baseline and DCT-initialised linear codec")
+    pl.add_argument("--data", default="data")
+    pl.add_argument("--n-train", type=int, default=12000)
+    pl.add_argument("--steps", type=int, default=4000)
+    pl.add_argument("--configs", default=",".join(CONFIGS))
+    pl.add_argument("--n-real", type=int, default=2048)
+    pl.add_argument("--n-boot", type=int, default=300)
+    pl.add_argument("--n-lenses", type=int, default=50)
+    pl.add_argument("--n-pop", type=int, default=512)
+    pl.add_argument("--seed", type=int, default=0)
+    pl.add_argument("--out", default="pilot")
+    pl.set_defaults(func=cmd_pilot)
 
     a = ap.parse_args(argv)
     a.func(a)

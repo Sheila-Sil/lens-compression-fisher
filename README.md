@@ -10,6 +10,10 @@ over the 15-parameter smooth lens model. It also measures **β**, the spurious
 detection signal a codec creates in subhalo-free images. It then converts R_F into
 a shift of the 5σ minimum detectable subhalo mass.
 
+![Retained Fisher information against bit rate](docs/fig1_rate_distortion.jpg)
+
+*Retention of subhalo-mass information against bit rate, Euclid-like bright lens (paper, Figure 1).*
+
 > **Provenance.** Every number, table and figure in the paper was produced with this
 > code (version 1.0.0, `scripts/reproduce.sh`, seed 0). Details the paper does not
 > state are listed under [Implementation details](#implementation-details).
@@ -56,6 +60,8 @@ lenscomp/
     rice.py         exact fpack-style Rice bit count; zero-order entropy        (§3.3, §5.2)
     jpeg2000.py     OpenJPEG via Pillow, 9/7 wavelet, 5 levels, rate control    (§3.3)
     learned.py      JAX mean–scale hyperprior; training loop; codec wrapper    (§3.3)
+    dct.py          fixed 8×8 DCT baseline (pilot)
+    linear.py       learned linear transform started at the DCT (pilot)
   training_data.py  randomised training lenses, with and without subhaloes      (§3.3)
   experiment.py     R_F, β and bootstrap errors for one codec setting           (§3.4)
   analysis.py       mass-resolved M_min, Tables 0–3 and their checks            (§4.5, §5.2)
@@ -181,6 +187,29 @@ Within one sweep these 72 points share noise draws and so are strongly correlate
 over 8 independent seeds (576 points) the mean pull is −0.02 and the weighted
 fractional offset +0.00 ± 0.02 %, so there is no systematic
 (`tables/table1_check_systematic.md`).
+
+## Transform pilot (after the paper)
+
+The paper's learned codecs stop near R_F = 0.40. `python -m lenscomp pilot` tests
+whether that is a limit of learned compression or a transform that training failed to
+find. It adds two codecs with the same 64 latents per 8×8 block:
+
+* **Fixed DCT** (`codecs/dct.py`): orthonormal 8×8 DCT, uniform rounding, one entropy
+  table per frequency fitted on training stamps. No training objective.
+* **Learned, DCT start** (`codecs/linear.py`): a linear transform that starts at the DCT
+  and is trained with the paper's hyperprior on R + λ·MSE for 4,000 steps per λ.
+
+![Pilot: retention and null-bias scatter](docs/pilot_figure.png)
+
+On the bright lens the DCT-start codec reaches R_F = 0.702 at 1.39 bpp and 0.901 at
+2.33 bpp, so the ceiling is not inherent to learned compression; the transform is the main change. Over 50 lenses its median R_F is 0.755
+at 1.35 bpp, against 0.734 for JPEG-2000 at 1.5 bpp. Its null bias still varies from lens to
+lens by 0.29σ (JPEG-2000: 0.20σ at 1 bpp, 0.07σ at 1.5 bpp; fixed DCT: 0.01σ). Full
+tables: [`docs/pilot_sweep.md`](docs/pilot_sweep.md) and
+[`docs/pilot_population.md`](docs/pilot_population.md). These results use one training seed.
+
+The pilot takes roughly 25 minutes on two CPU cores. `scripts/pilot_figure.py` draws the
+figure and `scripts/time_paired_step.py` times the paper's network on paired 64×64 stamps.
 
 ## Tests
 
