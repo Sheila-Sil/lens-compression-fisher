@@ -288,3 +288,29 @@ def test_evidence_steps_spend_bits_where_the_templates_are():
     z = np.random.default_rng(0).standard_normal((8, 64, 64))
     out, bits = DCTCodec(steps, z, label="w").compress_batch(z)
     assert out.shape == z.shape and bits > 0
+
+
+def test_adaptive_dct():
+    from lenscomp.codecs.adaptive import AdaptiveDCTCodec, _flat, block_levels
+    from lenscomp.codecs.dct import evidence_steps
+
+    rng = np.random.default_rng(0)
+    y, x = np.mgrid[:64, :64]
+    ring = 40 * np.exp(-0.5 * ((np.hypot(x - 31.5, y - 31.5) - 14) / 2) ** 2)
+    images = ring + rng.standard_normal((40, 64, 64))
+    u = np.repeat((ring * np.sin(x / 3))[None], 40, 0)
+    u /= np.linalg.norm(u[0])
+
+    # one level is the evidence-weighted DCT
+    flat = AdaptiveDCTCodec(4, 2.0, images, u, thresholds=())
+    np.testing.assert_allclose(flat.steps[0].reshape(8, 8), evidence_steps(u, 4, 2.0), rtol=1e-6)
+
+    c = AdaptiveDCTCodec(4, 2.0, images, u)
+    dec, bits = c.compress_batch(images)
+    assert dec.shape == images.shape and bits > 0
+    assert (c.side_bits > 0).all()
+    # error in every coefficient is at most half the step of its block's level
+    steps = c.steps[block_levels(_flat(images))]
+    assert np.all(np.abs(_flat(dec) - _flat(images)) <= steps / 2 + 1e-9)
+    # blocks on the ring get finer steps than sky blocks
+    assert c.steps[-1, 1] < c.steps[0, 1]
