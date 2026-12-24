@@ -39,9 +39,10 @@ class DCTCodec(Codec):
     per_cutout = True
     family = "dct"
 
-    def __init__(self, step: float, train_images: np.ndarray, half_range: int = 2048):
+    def __init__(self, step, train_images: np.ndarray, half_range: int = 2048, label: str | None = None):
+        """step: one quantizer step in sigma, or an 8 x 8 array with a step per frequency."""
         self.step = step
-        self.label = f"q={step:g}σ"
+        self.label = label or f"q={step:g}σ"
         self.half = half_range
         k = self._index(np.asarray(train_images, np.float64)).reshape(-1, BLOCK * BLOCK)
         size = 2 * half_range + 1
@@ -64,3 +65,15 @@ class DCTCodec(Codec):
         flat = k.reshape(-1, BLOCK * BLOCK)
         bits = sum(self.bits[f][flat[:, f] + self.half].sum() for f in range(BLOCK * BLOCK))
         return block_idct(k * self.step), float(bits)
+
+
+def evidence_steps(u: np.ndarray, weight: float, scale: float) -> np.ndarray:
+    """Steps that share bits by where the evidence is, with no training.
+
+    For quantization noise D_k in frequency k, MSE + weight * (u . error)^2 averages to
+    sum_k D_k (1/64 + weight * p_k), where p_k is the share of the unit templates u (N, n, n)
+    in frequency k. At equal slope the step goes as the inverse square root of that weight.
+    """
+    p = (block_dct(np.asarray(u, np.float64)) ** 2).sum((1, 2)).mean(0)
+    w = 1 / 64 + weight * p
+    return scale * np.sqrt(w.mean() / w)

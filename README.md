@@ -62,6 +62,7 @@ lenscomp/
     learned.py      JAX mean–scale hyperprior; training loop; codec wrapper    (§3.3)
     dct.py          fixed 8×8 DCT baseline (pilot)
     linear.py       learned linear transform started at the DCT (pilot)
+    adaptive.py     evidence-weighted DCT with steps chosen per block (pilot)
   training_data.py  randomised training lenses, with and without subhaloes      (§3.3)
   experiment.py     R_F, β and bootstrap errors for one codec setting           (§3.4)
   analysis.py       mass-resolved M_min, Tables 0–3 and their checks            (§4.5, §5.2)
@@ -228,6 +229,41 @@ has a correlation of 0.99 with the measured β at both λ. Full tables:
 the linear codec; a nonlinear decoder generally has no exact inverse to swap in.
 
 The command uses the weights in `pilot/models/` and trains them first if they are missing.
+
+### Projected-loss pilot
+
+Where should the bits go near 1 bpp? About 91 % of the marginalised subhalo signal sits in 16 of
+the 64 DCT frequencies, while training on pixel error spreads bits evenly over the noise.
+`codecs/projected.py` trains the linear codec, with its decoder tied to A⁻¹, on
+R + λ·(MSE + weight·science term). `codecs/dct.py:evidence_steps` sets the steps of a fixed DCT
+from the same templates with no training. Weights were chosen on 20 validation lenses
+(indices 100–119) and scored on the 50-lens population with three seeds.
+
+At 1 bpp the median R_F is 0.794 with the ν term, 0.763 with the projected μ term, 0.770 with
+the unprojected signal term, 0.810 for the untrained evidence-weighted DCT and 0.704 for
+JPEG-2000. So the gain comes from weighting frequencies by the evidence: training adds nothing
+over the closed-form steps in a linear codec, and the projection does not help. The cost is pixel
+error (0.69σ² for ν, 0.76σ² for the weighted DCT, 0.60σ² for JPEG-2000). Full tables:
+[`docs/projected_pilot.md`](docs/projected_pilot.md), from `scripts/projected_tables.py`.
+`scripts/codec_picture.py` draws one lens after each codec.
+
+### Block-adaptive DCT check
+
+Does moving bits onto the arcs help before any network is trained? `codecs/adaptive.py` sorts each
+8×8 block of the noisy image into one of five activity levels and gives each level its own
+evidence-weighted steps. The levels are sent as side information and counted in the rate.
+
+On 29 validation lenses (indices 100–129; the 50 test lenses are not used), the median R_F at 1 bpp
+is 0.953, against 0.803 for the evidence-weighted DCT and 0.692 for JPEG-2000. At 0.5 bpp it is
+0.895, against 0.499 and 0.630, on the 22 lenses whose measured rates bracket 0.5 bpp.
+
+The cost falls on the blank sky. In blocks without lens or arc light the pixel error is 0.77σ² near
+1 bpp (JPEG-2000: 0.61σ²) and 1.00σ² at 0.5 bpp, which means that the sky, with any faint source
+in it, is discarded. Whole-image pixel error does not show this clearly. The training and
+validation lenses come from the same simulator and are centred in their stamps. DCT rates are ideal
+code lengths; JPEG-2000 rates are real bytes. Full tables:
+[`docs/adaptive_pilot.md`](docs/adaptive_pilot.md), from `python scripts/adaptive_pilot.py`
+(about four minutes on 4 cores).
 
 ## Tests
 

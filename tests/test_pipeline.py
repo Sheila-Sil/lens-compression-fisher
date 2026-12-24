@@ -252,3 +252,65 @@ def test_inverse_decoder_keeps_the_bits_and_removes_the_shrinkage_bias(setup, tm
 
     learned.save_params(q, tmp_path / "w.npz")
     assert np.array_equal(linear.load_params(tmp_path / "w.npz")["S"], q["S"])
+
+
+def test_projected_loss_ignores_what_the_lens_model_absorbs():
+    jax = pytest.importorskip("jax")
+    import jax.numpy as jnp
+    from lenscomp.codecs import linear, projected
+
+    pairs = projected.make_pairs(2, seed=1, workers=1)
+    mu0, s, q, u = (jnp.asarray(a) for a in pairs)
+    assert np.allclose(np.einsum("bik,bi->bk", pairs[2], pairs[3]), 0, atol=1e-4)  # u is orthogonal to J
+    p = linear.init_params(0.5)
+    p.pop("S")
+    key = jax.random.PRNGKey(0)
+    full = projected.loss_terms(p, mu0, s, q, u, key, "full")
+    mu = projected.loss_terms(p, mu0, s, q, u, key, "mu")
+    assert full[:2] == mu[:2]
+    assert 0 < float(mu[2]) < float(full[2])
+
+    trained = projected.train(pairs, 1.0, "nu", 1.0, steps=2, batch=2, log_every=0)
+    assert np.allclose(np.asarray(trained["S"]) @ np.asarray(trained["A"]), np.eye(64), atol=1e-4)
+    with pytest.raises(ValueError):
+        projected.train(pairs, 1.0, "other", steps=1)
+
+
+def test_evidence_steps_spend_bits_where_the_templates_are():
+    from lenscomp.codecs.dct import DCTCodec, evidence_steps
+
+    y, x = np.mgrid[:64, :64]
+    u = np.cos(np.pi * (2 * (x % 8) + 1) / 16)[None]  # all evidence in one low frequency
+    u = u / np.linalg.norm(u)
+    steps = evidence_steps(u, 4.0, 2.0)
+    assert np.unravel_index(np.argmin(steps), steps.shape) == (0, 1)
+    assert np.allclose(evidence_steps(u, 0.0, 2.0), 2.0)
+    z = np.random.default_rng(0).standard_normal((8, 64, 64))
+    out, bits = DCTCodec(steps, z, label="w").compress_batch(z)
+    assert out.shape == z.shape and bits > 0
+
+
+def test_adaptive_dct():
+    from lenscomp.codecs.adaptive import AdaptiveDCTCodec, _flat, block_levels
+    from lenscomp.codecs.dct import evidence_steps
+
+    rng = np.random.default_rng(0)
+    y, x = np.mgrid[:64, :64]
+    ring = 40 * np.exp(-0.5 * ((np.hypot(x - 31.5, y - 31.5) - 14) / 2) ** 2)
+    images = ring + rng.standard_normal((40, 64, 64))
+    u = np.repeat((ring * np.sin(x / 3))[None], 40, 0)
+    u /= np.linalg.norm(u[0])
+
+    # one level is the evidence-weighted DCT
+    flat = AdaptiveDCTCodec(4, 2.0, images, u, thresholds=())
+    np.testing.assert_allclose(flat.steps[0].reshape(8, 8), evidence_steps(u, 4, 2.0), rtol=1e-6)
+
+    c = AdaptiveDCTCodec(4, 2.0, images, u)
+    dec, bits = c.compress_batch(images)
+    assert dec.shape == images.shape and bits > 0
+    assert (c.side_bits > 0).all()
+    # error in every coefficient is at most half the step of its block's level
+    steps = c.steps[block_levels(_flat(images))]
+    assert np.all(np.abs(_flat(dec) - _flat(images)) <= steps / 2 + 1e-9)
+    # blocks on the ring get finer steps than sky blocks
+    assert c.steps[-1, 1] < c.steps[0, 1]
