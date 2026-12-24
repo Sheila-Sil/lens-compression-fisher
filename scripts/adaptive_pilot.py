@@ -2,7 +2,7 @@
 
 Does moving bits onto the arcs help, before any network is trained? Lenses 0-49, the test
 population, are never touched. Lenses 100-119 also chose the Pilot 3 loss weights; the weight
-(4) is the one used there and nothing is tuned here. Writes docs/adaptive_pilot.md.
+(4) is the one used there. A second version with weight 0.25 shows the cost of sparing the sky. Writes docs/adaptive_pilot.md.
 """
 import argparse
 import multiprocessing as mp
@@ -24,11 +24,15 @@ from lenscomp.experiment import measure, noise_draws
 from lenscomp.population import random_lens
 
 B, WEIGHT = 0.02, 4.0
+SKY = "Block-adaptive DCT, retuned for the sky"  # weight 0.25: pixel error counts for more
 SETTINGS = {
-    "JPEG-2000": (0.4, 0.5, 0.75, 1.0, 1.25),
-    "Evidence-weighted DCT": (1.7, 2.3, 3.0, 4.2, 6.0),
-    "Block-adaptive DCT": (1.1, 1.6, 2.2, 3.0, 4.2),
+    "JPEG-2000": (0.4, 0.5, 0.75, 1.0, 1.25, 1.5),
+    "Evidence-weighted DCT": (1.7, 2.3, 3.0, 4.2, 6.0, 9.0),
+    "Block-adaptive DCT": (1.1, 1.6, 2.2, 3.0, 4.2, 6.5),
+    SKY: (2.6, 3.2, 4.2, 5.0, 6.2, 8.0),
 }
+PAIRS = [("Block-adaptive DCT", "Evidence-weighted DCT"), ("Block-adaptive DCT", "JPEG-2000"),
+         ("Block-adaptive DCT", SKY), (SKY, "JPEG-2000")]
 RATES = (1.0, 0.5)
 COLS = ("bpp", "R_F", "beta", "beta_err", "mse", "sky", "snr")
 
@@ -36,7 +40,7 @@ COLS = ("bpp", "R_F", "beta", "beta_err", "mse", "sky", "snr")
 def fit(args):
     name, scale = args
     kw = {"thresholds": ()} if name.startswith("Evidence") else {}
-    return AdaptiveDCTCodec(WEIGHT, scale, *TRAIN, **kw)
+    return AdaptiveDCTCodec(0.25 if name == SKY else WEIGHT, scale, *TRAIN, **kw)
 
 
 def score(job):
@@ -95,27 +99,34 @@ def main():
             out.append(f"| {name} | {x:g} | {np.median(g['bpp']):.2f} | {np.median(g['R_F']):.3f} | {sc:.2f} | "
                        f"{np.median(g['mse']):.2f} | {np.nanmedian(g['sky']):.2f} |")
 
-    out += ["", "Interpolated per lens to a common rate. Differences are paired by lens, with a 95% bootstrap "
-            "interval over lenses. Lenses whose measured rates do not bracket the target are left out.", "",
-            "| Rate (bpp) | Codec | R_F median | Block-adaptive minus this codec | Lenses where adaptive is better |",
-            "|---|---|---|---|---|"]
+    names = list(SETTINGS)
+    x = col["bpp"]
+    main_rows, pair_rows = [], []
     for rate in RATES:
-        x = col["bpp"]
-        ok = np.all((x.min(2) <= rate) & (x.max(2) >= rate), axis=1)
-        at = np.full((N, len(SETTINGS)), np.nan)
-        for i in np.nonzero(ok)[0]:
-            for j in range(len(SETTINGS)):
-                o = np.argsort(x[i, j])
-                at[i, j] = np.interp(rate, x[i, j][o], col["R_F"][i, j][o])
-        at = at[ok]
-        boot = np.random.default_rng(0).integers(0, len(at), (10000, len(at)))
-        for j, name in enumerate(SETTINGS):
-            cell = "– | –"
-            if name != "Block-adaptive DCT":
-                df = at[:, -1] - at[:, j]
-                q = np.percentile(np.median(df[boot], axis=1), [2.5, 97.5])
-                cell = f"{np.median(df):+.3f} ({q[0]:+.3f} to {q[1]:+.3f}) | {(df > 0).sum()}/{len(df)}"
-            out.append(f"| {rate:g} ({len(at)} lenses) | {name} | {np.median(at[:, j]):.3f} | {cell} |")
+        at = np.full((len(COLS), N, len(names)), np.nan)
+        for i in range(N):
+            for j in range(len(names)):
+                if x[i, j].min() <= rate <= x[i, j].max():
+                    o = np.argsort(x[i, j])
+                    at[:, i, j] = [np.interp(rate, x[i, j][o], col[q][i, j][o]) for q in COLS]
+        g = dict(zip(COLS, at))
+        for j, name in enumerate(names):
+            ok = np.isfinite(g["R_F"][:, j])
+            sc = np.sqrt(max(g["beta"][ok, j].var(ddof=1) - np.mean(g["beta_err"][ok, j] ** 2), 0))
+            main_rows.append(f"| {rate:g} | {name} | {ok.sum()} | {np.median(g['R_F'][ok, j]):.3f} | {sc:.2f} | "
+                             f"{np.median(g['mse'][ok, j]):.2f} | {np.nanmedian(g['sky'][ok, j]):.2f} |")
+        for a_, b_ in PAIRS:
+            df = g["R_F"][:, names.index(a_)] - g["R_F"][:, names.index(b_)]
+            df = df[np.isfinite(df)]
+            boot = np.random.default_rng(0).integers(0, len(df), (10000, len(df)))
+            q = np.percentile(np.median(df[boot], axis=1), [2.5, 97.5])
+            pair_rows.append(f"| {rate:g} | {a_} − {b_} | {np.median(df):+.3f} ({q[0]:+.3f} to {q[1]:+.3f}) | "
+                             f"{(df > 0).sum()}/{len(df)} |")
+    out += ["", "Interpolated per lens to a common rate, using the lenses whose measured rates bracket it.", "",
+            "| Rate (bpp) | Codec | Lenses | R_F | β scatter | Pixel MSE (σ²) | Sky error (σ²) |",
+            "|---|---|---|---|---|---|---|", *main_rows, "",
+            "Differences in R_F paired by lens, with a 95% bootstrap interval over lenses.", "",
+            "| Rate (bpp) | Comparison | median ΔR_F | lenses better |", "|---|---|---|---|", *pair_rows]
     out += ["", "JPEG-2000 rates are real codestream bytes. DCT rates are ideal code lengths and include the block levels."]
     a.out.write_text("\n".join(out) + "\n")
     print("\n".join(out))

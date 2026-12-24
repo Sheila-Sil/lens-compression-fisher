@@ -247,23 +247,29 @@ error (0.69σ² for ν, 0.76σ² for the weighted DCT, 0.60σ² for JPEG-2000). 
 [`docs/projected_pilot.md`](docs/projected_pilot.md), from `scripts/projected_tables.py`.
 `scripts/codec_picture.py` draws one lens after each codec.
 
-### Block-adaptive DCT check
+### Pilot 4: block-adaptive DCT
 
 Does moving bits onto the arcs help before any network is trained? `codecs/adaptive.py` sorts each
 8×8 block of the noisy image into one of five activity levels and gives each level its own
 evidence-weighted steps. The levels are sent as side information and counted in the rate.
 
-On 29 validation lenses (indices 100–129; the 50 test lenses are not used), the median R_F at 1 bpp
-is 0.953, against 0.803 for the evidence-weighted DCT and 0.692 for JPEG-2000. At 0.5 bpp it is
-0.895, against 0.499 and 0.630, on the 22 lenses whose measured rates bracket 0.5 bpp.
+Medians over 29 validation lenses (indices 100–129; the 50 test lenses are not used), each row
+using the lenses whose measured rates bracket the target (at least 26):
 
-The cost falls on the blank sky. In blocks without lens or arc light the pixel error is 0.77σ² near
-1 bpp (JPEG-2000: 0.61σ²) and 1.00σ² at 0.5 bpp, which means that the sky, with any faint source
-in it, is discarded. Whole-image pixel error does not show this clearly. The training and
-validation lenses come from the same simulator and are centred in their stamps. DCT rates are ideal
-code lengths; JPEG-2000 rates are real bytes. Full tables:
-[`docs/adaptive_pilot.md`](docs/adaptive_pilot.md), from `python scripts/adaptive_pilot.py`
-(about four minutes on 4 cores).
+| Codec | R_F, 1 bpp | R_F, 0.5 bpp | Sky error, 0.5 bpp |
+|---|---|---|---|
+| JPEG-2000 | 0.692 | 0.625 | 0.86σ² |
+| Evidence-weighted DCT | 0.803 | 0.481 | 0.92σ² |
+| Block-adaptive DCT | 0.953 | 0.890 | 0.99σ² |
+| Block-adaptive DCT, retuned for the sky | 0.816 | 0.657 | 0.94σ² |
+
+Sky error is the pixel error in blocks without lens or arc light; at 1σ² the sky, with any faint
+source in it, is gone. So at 0.5 bpp the block-adaptive DCT keeps the evidence by discarding the
+sky. The retuned version gives pixel error more weight (0.25 instead of 4 on the evidence term); it
+loses much of the evidence and saves little of the sky. The training and validation lenses come
+from the same simulator and are centred in their stamps. DCT rates are ideal code lengths;
+JPEG-2000 rates are real bytes. Full tables: [`docs/adaptive_pilot.md`](docs/adaptive_pilot.md),
+from `python scripts/adaptive_pilot.py` (about four minutes on 4 cores).
 
 ## Tests
 
